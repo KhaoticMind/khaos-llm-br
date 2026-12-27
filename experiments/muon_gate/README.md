@@ -45,6 +45,18 @@ Medimos na prática o efeito de `beta` nos valores singulares de saída do Newto
 | **`x0_skip`** (10L) | `3,2087` | `3,2115` | **`3,2079`** *(melhor 10L FP8)* | `-0,0009` *(empate técnico)* |
 | **`depth_rnn`** (10L + GRU) | `3,2287` | **`3,2171`** (`-0,0117`) | `3,2337` | `+0,0050` *(rede ruidosa pediu `1,00`!)* |
 
+### Fase 2B (Parcial — Colab T4, `33/72` runs concluídos antes do limite de sessão) — `ViT 5,2M` em `CIFAR-100` limpo (`noise = 0,0`)
+
+Rodado em `fp16 + GradScaler` com grade independente de `LR` × `3` seeds pareadas (`42, 43, 44`; JSON salvo e retomável em [`vit_cifar100_partial_33runs.json`](vit_cifar100_partial_33runs.json)):
+
+| Otimizador | `lr = 5e-4` | `lr = 1e-3` | `lr = 2e-3` | `lr = 4e-3` |
+| :--- | :---: | :---: | :---: | :---: |
+| **`Muon (0,00)`** | `52,56 ± 0,68%` (`3,216`) | `56,24 ± 0,07%` (`2,875`) | `57,74 ± 0,13%` (`2,657`) | `57,79 ± 0,44%` (`2,536`) |
+| **`Muon-Gate (0,50)`** | `52,45 ± 0,44%` (`3,199`) | `55,80 ± 0,27%` (`2,900`) | `57,89 ± 0,14%` (`2,646`) | `57,71 ± 0,23%` (`2,567`) |
+| **`Muon-Gate (1,00)`** | `52,27 ± 0,38%` (**`3,154`**) | `55,93 ± 0,10%` (**`2,838`**) | **`58,11 ± 0,30%` 🏆 (`2,599`)** | *(pendente: runs `34..72`)* |
+
+- **Leitura honesta:** `Muon-Gate (1,00)` derrubou a `test_loss` em todos os 3 LRs (`-0,062`, `-0,037`, `-0,058`) e superou o `Muon` em `+0,37%` no mesmo `lr=2e-3` (`+0,32%` sobre o melhor `Muon` em `4e-3`, ainda dentro de `~1σ` com `n=3`). Faltam `lr=4e-3` e os `36` runs com **`20%` de ruído** (`34..72`) para teste estatístico definitivo!
+
 ---
 
 ## 3. Posicionamento na Literatura — Nosso `Muon-Gate` vs. `EchoMuon`

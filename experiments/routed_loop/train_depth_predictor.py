@@ -10,11 +10,15 @@ Testa **3 formulações** em ambos os pontos de acoplamento (`plugA` = pré-loop
 `plugB` = pós-volta 1 camada 8):
 1. **`hard_ce` / `soft_grpo`:** classificação contra `k*` / `softmax(-J/τ)` (exibe o colapso
    de classe majoritária sob `argmax` puro quando `k=1` domina 50–70% dos tokens!).
-2. **`gain_reg` (Regressor de Ganho Esperado — regra Bayes-ótima!):** uma única cabeça MLP
-   prevê diretamente o ganho esperado de loss `ΔL̂_k(h) ≈ E[L(k) − L(1) | h]` para `k=2,3,4`
-   (com `ΔL̂_1 = 0`), via Huber loss. Na inferência, para **qualquer** orçamento contínuo `λ`
-   (sem retreinar!), escolhe `k̂ = argmin_k (ΔL̂_k(h) + λ · (k − 1))` — eliminando 100% o
-   colapso de classe majoritária e gerando a curva Pareto completa em `k̄ ∈ [1,0 ; 3,0]`!
+2. **`gain_reg` (Regressor de Ganho Marginal — aproximação de utilidade esperada):** uma única
+   cabeça MLP prevê diretamente `ΔL̂_k(h)` para `k=2,3,4` (com `ΔL̂_1 = 0`), via Huber loss
+   truncada em `[-3, 3]`. Na inferência, para **qualquer** orçamento contínuo `λ` (sem retreinar!),
+   escolhe `k̂ = argmin_k (ΔL̂_k(h) + λ · (k − 1))` — eliminando o colapso de classe majoritária
+   e gerando uma curva Pareto contínua em `k̄ ∈ [1,0 ; 3,0]`.
+   *(Nota teórica: a regra seria estritamente Bayes-ótima sob MSE não truncado com esperanças
+   condicionais exatas; Huber + clamp `[-3, 3]` é uma aproximação robusta a outliers. Além disso,
+   esta avaliação é **offline** em trajetórias uniformes — use `audit.py` para avaliar o impacto
+   em execução adaptativa **mista** real!)*
 """
 
 from __future__ import annotations
@@ -351,11 +355,15 @@ def main() -> None:
         fixed_results[f"k={k}"] = entry
         print(f"  Fixo k={k} | val_loss={entry['val_loss']:.5f} (ppl {entry['val_ppl']:5.2f})")
 
-    best_loss_k = val_losses.min(dim=-1).values
-    overthinking_pct = round(
-        100.0 * (val_losses[:, -1] > best_loss_k + 1e-4).float().mean().item(), 2
+    # Assimetria pareada k=4 vs k=2 (mais rigorosa que P(L4 > min L), que dá ~75% até em ruído)
+    w42 = (val_losses[:, 3] > val_losses[:, 1] + 0.1).float().mean().item()
+    b42 = (val_losses[:, 3] < val_losses[:, 1] - 0.1).float().mean().item()
+    worse42_pct = round(100.0 * w42, 2)
+    better42_pct = round(100.0 * b42, 2)
+    print(
+        f"  Assimetria k=4 vs k=2: piorou >0.1 nat em {worse42_pct:.2f}% | "
+        f"melhorou >0.1 nat em {better42_pct:.2f}%"
     )
-    print(f"  Taxa de latent overthinking em k=4 (L(4) > min L): {overthinking_pct:.2f}%")
 
     # 2. Curva Pareto contínua do Regressor de Ganho Esperado (sem retreinar!)
     # Varre um slider contínuo de λ para comparar em k̄ ~ 1.15 até 2.80!
@@ -445,7 +453,8 @@ def main() -> None:
         "train_tokens": total_train_toks,
         "val_tokens": n_val,
         "train_elapsed_s": round(train_elapsed, 1),
-        "overthinking_k4_pct": overthinking_pct,
+        "k4_vs_k2_worse_gt01_pct": worse42_pct,
+        "k4_vs_k2_better_gt01_pct": better42_pct,
         "fixed": fixed_results,
         "pareto_gain_regressor": pareto_results,
         "balanced_classifiers_lam05": bal_results,

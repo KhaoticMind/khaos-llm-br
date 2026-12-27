@@ -84,7 +84,7 @@ Testar se limitar o teto do *Noise Gate* para `0,50` evita apagar direções sut
 7. **`attn_hybrid`** (`3:1` *Sliding Window* + *Full Attention* para contexto longo `2k–4k+`).
 
 ### Bloco 2C — Exploração científica *(fora do GGUF padrão)*
-8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + ablação KV-Cache):** escada controlada **A → B → C → D → E** concluída em [`routed_loop/`](routed_loop/README.md) (~~`B`: `3,1840`~~ ✅; ~~`C`: `3,1877`~~ ✅; ~~`D`: `3,1993` em `k=3` e `3,2305` zero-shot em `k=6`~~ ✅; ~~`E`: Mini-MLP Regressor de Ganho Esperado `50k` params venceu `random` em `-0,0051` e esmagou *Confidence Halting* em `-0,0165`~~ ✅!).
+8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + Preditor de Ganho Marginal):** Fase 1 (`A → B → C → D → E`) + **Auditoria Independente BF16 & Simulação Mista** concluídas em [`routed_loop/`](routed_loop/README.md) (`D`: elasticidade `10–40` camadas e especialização real do Router escondida na média; `E`: ganho offline `-0,0041` vs. linear, mas auditoria revelou *gap* de `+0,0211 nat` em execução mista real — principal foco da Fase 2!).
 9. **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)** — pista principal `x` intacta + embedding de rascunho `m` (`384` dims) atualizado só com multiplicação + soma (estilo DeepSeek `mHC` / RNN linear moderna).
 10. **`v0_skip`** (*Value Residual*, estilo `modded-nanogpt`).
 

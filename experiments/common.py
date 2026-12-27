@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import time
 from contextlib import nullcontext
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn as nn
 from tokenizers import Tokenizer
@@ -57,6 +59,15 @@ LAB_EVAL_INTERVAL = 500
 LAB_EVAL_BATCHES = 20
 LAB_LOG_INTERVAL = 50
 LAB_SEED = 42
+
+
+def seed_everything(seed: int = LAB_SEED) -> None:
+    """Fixa seeds globais (Python, NumPy, PyTorch CPU/CUDA) antes da inicialização do modelo."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def compute_khaos_score(exp: dict, baseline: dict) -> float:

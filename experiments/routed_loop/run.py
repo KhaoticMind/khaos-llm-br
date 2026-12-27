@@ -43,6 +43,7 @@ from common import (  # noqa: E402
     LAB_SEQ_LEN,
     LAB_VAL_BIN,
     run_lab_experiment,
+    seed_everything,
 )
 
 from llama_khaos.model import LlamaConfig, RMSNorm, apply_rope, precompute_rope_cache  # noqa: E402
@@ -288,6 +289,8 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(self.recurrent)
         balance_losses: list[torch.Tensor] = []
         router_means: list[list[float]] = []
+        router_entropies: list[float] = []
+        router_max_probs: list[float] = []
 
         for loop_idx in range(k):
             t = loop_idx + 1
@@ -296,13 +299,18 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
             )
             x, probs = self.loop_entry(x, x0, step_feat)
             if probs is not None:
-                mean_p = probs.float().mean(dim=(0, 1))  # (num_adapters,)
+                p_f32 = probs.float()
+                mean_p = p_f32.mean(dim=(0, 1))  # (num_adapters,)
                 if self.training and self.aux_balance_weight > 0.0:
                     # Penaliza desbalanceamento (mínimo em distribuição uniforme 1/M)
                     uniform = 1.0 / mean_p.numel()
                     balance_losses.append(((mean_p - uniform) ** 2).sum() * mean_p.numel())
                 if return_router_stats:
                     router_means.append([round(v, 4) for v in mean_p.detach().cpu().tolist()])
+                    ent = -(p_f32 * p_f32.clamp_min(1e-8).log()).sum(dim=-1).mean().item()
+                    max_p = p_f32.amax(dim=-1).mean().item()
+                    router_entropies.append(round(ent, 4))
+                    router_max_probs.append(round(max_p, 4))
 
             for b_idx, layer in enumerate(self.recurrent):
                 cached = kv_caches[b_idx] if (self.share_kv and loop_idx > 0) else None
@@ -322,7 +330,12 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
                 loss = loss + self.aux_balance_weight * aux
 
         if return_router_stats:
-            return logits, loss, router_means
+            stats = {
+                "mean_usage_by_loop": router_means,
+                "token_entropy_by_loop": router_entropies,
+                "token_max_prob_by_loop": router_max_probs,
+            }
+            return logits, loss, stats
         return logits, loss
 
     @torch.no_grad()
@@ -384,7 +397,7 @@ def evaluate_multi_k(
     for k in ks:
         val_sampler.reset(LAB_SEED + 10_000)
         losses: list[float] = []
-        last_router: list[list[float]] = []
+        last_router: dict = {}
         for b_i in range(LAB_EVAL_BATCHES):
             x, y = val_sampler.next_batch(LAB_MICRO_BATCH, device=device)
             with autocast_ctx:
@@ -403,8 +416,10 @@ def evaluate_multi_k(
             "val_ppl": round(ppl, 2),
             "bpb": round(bpb, 4),
         }
-        if last_router:
-            entry["router_usage_by_loop"] = last_router
+        if last_router and last_router.get("mean_usage_by_loop"):
+            entry["router_usage_by_loop"] = last_router["mean_usage_by_loop"]
+            entry["router_token_entropy_by_loop"] = last_router["token_entropy_by_loop"]
+            entry["router_token_max_prob_by_loop"] = last_router["token_max_prob_by_loop"]
         results[f"k={k}"] = entry
     model.train()
     return results
@@ -450,6 +465,8 @@ def main() -> None:
         train_loops, eval_loops, use_x0 = (1, 2, 3, 4), 2, True
         base_tag = "routed_loop_D_varK_x0"
 
+    # Fixa seeds ANTES da inicialização do modelo para 100% de reprodutibilidade dos pesos
+    seed_everything(LAB_SEED)
     model = RoutedLoopLlamaForCausalLM(
         LAB_MODEL_CFG,
         num_adapters=num_adapters,
@@ -492,9 +509,22 @@ def main() -> None:
         ),
     )
 
-    # Avaliação zero-shot de extrapolação em k = 1, 2, 3, 4, 6, 8
-    raw_model = getattr(model, "_orig_mod", model)
-    extrap = evaluate_multi_k(raw_model, ks=(1, 2, 3, 4, 6, 8), device=args.device)
+    # Avaliação zero-shot de extrapolação em k = 1, 2, 3, 4, 6, 8 sempre em BF16 limpo
+    # (recarrega best.pt sem Float8Linear para paridade exata entre modelos FP8 e BF16!)
+    best_ckpt = Path("checkpoints/experiments") / exp_name / "best.pt"
+    eval_model = RoutedLoopLlamaForCausalLM(
+        LAB_MODEL_CFG,
+        num_adapters=num_adapters,
+        adapter_dim=adapter_dim,
+        train_loops=train_loops,
+        eval_loops=eval_loops,
+        use_x0_inject=use_x0,
+        share_kv=args.share_kv,
+    ).to(args.device)
+    ckpt_data = torch.load(best_ckpt, map_location=args.device, weights_only=True)
+    eval_model.load_state_dict(ckpt_data["model_state_dict"])
+    extrap = evaluate_multi_k(eval_model, ks=(1, 2, 3, 4, 6, 8), device=args.device)
+    summary["multi_k_eval_precision"] = "bf16"
     summary["multi_k_eval"] = extrap
     summary_txt = json.dumps(summary, indent=2, ensure_ascii=False)
     (Path("experiments") / exp_name / "summary.json").write_text(summary_txt, encoding="utf-8")

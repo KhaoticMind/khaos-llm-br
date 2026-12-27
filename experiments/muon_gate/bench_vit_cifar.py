@@ -20,11 +20,15 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import pickle
 import statistics
+import tarfile
 import time
+import urllib.request
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -267,27 +271,51 @@ def build_optimizers(
     return opt_muon, opt_adam
 
 
+def _load_cifar100_arrays(data_dir: Path) -> tuple[np.ndarray, list[int], np.ndarray, list[int]]:
+    """Carrega CIFAR-100 via `torchvision` (se instalado) ou tar oficial em stdlib puro."""
+    try:
+        from torchvision import datasets
+
+        tr = datasets.CIFAR100(str(data_dir), train=True, download=True)
+        te = datasets.CIFAR100(str(data_dir), train=False, download=True)
+        return tr.data, list(tr.targets), te.data, list(te.targets)
+    except ImportError:
+        pass
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    extracted = data_dir / "cifar-100-python"
+    tar_path = data_dir / "cifar-100-python.tar.gz"
+    if not (extracted / "train").exists():
+        if not tar_path.exists():
+            url = "https://www.cs.toronto.edu/~kriz/cifar-100-python.tar.gz"
+            print(f"Baixando CIFAR-100 oficial de {url} ...", flush=True)
+            urllib.request.urlretrieve(url, tar_path)
+        with tarfile.open(tar_path, "r:gz") as tf:
+            tf.extractall(data_dir, filter="data")
+
+    with (extracted / "train").open("rb") as f:
+        tr_d = pickle.load(f, encoding="bytes")
+    with (extracted / "test").open("rb") as f:
+        te_d = pickle.load(f, encoding="bytes")
+    tr_x = tr_d[b"data"].reshape(-1, 3, 32, 32).transpose(0, 2, 3, 1)
+    te_x = te_d[b"data"].reshape(-1, 3, 32, 32).transpose(0, 2, 3, 1)
+    return tr_x, list(tr_d[b"fine_labels"]), te_x, list(te_d[b"fine_labels"])
+
+
 def load_cifar100_gpu(data_dir: Path, device: str):
     """Carrega CIFAR-100 uma única vez já normalizado direto na GPU (~700 MB VRAM)."""
-    from torchvision import datasets
-
-    train_ds = datasets.CIFAR100(str(data_dir), train=True, download=True)
-    test_ds = datasets.CIFAR100(str(data_dir), train=False, download=True)
+    tr_np, tr_lbl, te_np, te_lbl = _load_cifar100_arrays(data_dir)
 
     mean = torch.tensor((0.5071, 0.4867, 0.4408), device=device).view(1, 3, 1, 1)
     std = torch.tensor((0.2675, 0.2565, 0.2761), device=device).view(1, 3, 1, 1)
 
-    train_x = (
-        torch.from_numpy(train_ds.data).permute(0, 3, 1, 2).to(device=device, dtype=torch.float32)
-    )
+    train_x = torch.from_numpy(tr_np).permute(0, 3, 1, 2).to(device=device, dtype=torch.float32)
     train_x = (train_x / 255.0 - mean) / std
-    train_y = torch.tensor(train_ds.targets, dtype=torch.long, device=device)
+    train_y = torch.tensor(tr_lbl, dtype=torch.long, device=device)
 
-    test_x = (
-        torch.from_numpy(test_ds.data).permute(0, 3, 1, 2).to(device=device, dtype=torch.float32)
-    )
+    test_x = torch.from_numpy(te_np).permute(0, 3, 1, 2).to(device=device, dtype=torch.float32)
     test_x = (test_x / 255.0 - mean) / std
-    test_y = torch.tensor(test_ds.targets, dtype=torch.long, device=device)
+    test_y = torch.tensor(te_lbl, dtype=torch.long, device=device)
     return train_x, train_y, test_x, test_y
 
 
