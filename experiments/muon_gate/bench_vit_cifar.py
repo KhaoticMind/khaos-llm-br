@@ -1,4 +1,4 @@
-"""Benchmark externo reprodutível (`ViT` em `CIFAR-100`, limpo + 20% ruído) para `Muon-Gate`.
+"""Benchmark externo 1 (`ViT` em `CIFAR-100`, limpo + 20% ruído) para `Muon-Gate`.
 
 Inspirado no protocolo do paper *EchoMuon* (Mastromichalakis, 2026) para eliminar o
 *Learning-Rate Confound* e testar generalidade fora de LLMs:
@@ -7,11 +7,12 @@ Inspirado no protocolo do paper *EchoMuon* (Mastromichalakis, 2026) para elimina
 - Otimizadores comparados: `Muon` (`gate_max=0.0`), `Muon-Gate (0.50)` e `Muon-Gate (1.00)`.
 - Grade de `LR` independente para Muon (`5e-4, 1e-3, 2e-3, 4e-3`; `AdamW` fixo em `1e-3` para IO)
   × `3` seeds pareadas (`42, 43, 44`), comparando cada método no seu próprio melhor `LR`.
-- Otimizado para alta velocidade em GPU (~20× mais rápido): dataset residente em VRAM (~600 MB)
-  com data augmentation vetorizado na GPU + Newton-Schulz em lote por shape (`bmm`) + `bf16`.
+- Otimizado para alta velocidade em GPU (~20× mais rápido): dataset residente em VRAM (~700 MB)
+  com data augmentation vetorizado na GPU + Newton-Schulz em lote por shape (`bmm`) +
+  `torch.compile` reutilizado + auto `bf16` (Ampere+/L4) ou `fp16 + GradScaler` (T4).
 
-Uso no Colab L4:
-    python -u experiments/muon_gate/bench_vit_cifar.py --out vit_cifar100_results.json
+Uso via Colab CLI:
+    colab run --gpu T4 -s vit_t4 experiments/muon_gate/bench_vit_cifar.py
 """
 
 from __future__ import annotations
@@ -29,13 +30,20 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
+def _has_native_bf16(device: str) -> bool:
+    if not device.startswith("cuda") or not torch.cuda.is_available():
+        return False
+    major, _ = torch.cuda.get_device_capability(0)
+    return major >= 8
+
+
 def _newton_schulz_batched(
     stack: torch.Tensor,
     beta_gate: float = 0.0,
     ns_steps: int = 5,
     ns_coeffs: tuple[float, float, float] = (3.4445, -4.775, 2.0315),
     eps: float = 1e-7,
-    use_bf16: bool = True,
+    use_bf16: bool = False,
 ) -> torch.Tensor:
     """Newton-Schulz + Noise Gate cúbico vetorizado sobre `(K, M, N)` com `M <= N`."""
     a, b, c = ns_coeffs
@@ -69,7 +77,7 @@ class MuonGateOptimizer(torch.optim.Optimizer):
         ns_steps: int = 5,
         eps: float = 1e-7,
         gate_beta: float = 0.0,
-        use_bf16_ns: bool = True,
+        use_bf16_ns: bool = False,
     ) -> None:
         defaults = dict(
             lr=lr,
@@ -100,7 +108,6 @@ class MuonGateOptimizer(torch.optim.Optimizer):
             gate_beta = group["gate_beta"]
             use_bf16_ns = group["use_bf16_ns"]
 
-            # Agrupa tensores por shape canônico (min_dim, max_dim) para 1 único bmm por grupo
             buckets: dict[tuple[int, int], list[tuple[torch.Tensor, torch.Tensor, bool]]] = (
                 defaultdict(list)
             )
@@ -221,7 +228,12 @@ class CompactViT(nn.Module):
 
 
 def build_optimizers(
-    model: nn.Module, lr: float, adam_lr: float, weight_decay: float, device: str
+    model: nn.Module,
+    lr: float,
+    adam_lr: float,
+    weight_decay: float,
+    device: str,
+    use_bf16_ns: bool,
 ):
     muon_params, adam_decay, adam_no_decay = [], [], []
     for name, p in model.named_parameters():
@@ -236,7 +248,12 @@ def build_optimizers(
             adam_no_decay.append(p)
 
     opt_muon = MuonGateOptimizer(
-        muon_params, lr=lr, weight_decay=weight_decay, momentum=0.95, nesterov=True
+        muon_params,
+        lr=lr,
+        weight_decay=weight_decay,
+        momentum=0.95,
+        nesterov=True,
+        use_bf16_ns=use_bf16_ns,
     )
     opt_adam = torch.optim.AdamW(
         [
@@ -299,7 +316,8 @@ def evaluate(
     test_x: torch.Tensor,
     test_y: torch.Tensor,
     device: str,
-    use_bf16: bool,
+    amp_dtype: torch.dtype,
+    use_amp: bool,
 ) -> tuple[float, float]:
     model.eval()
     total_loss, correct, total = 0.0, 0, test_x.size(0)
@@ -307,7 +325,7 @@ def evaluate(
     for i in range(0, total, 512):
         imgs = test_x[i : i + 512]
         labels = test_y[i : i + 512]
-        with torch.amp.autocast(device_type=dev_type, dtype=torch.bfloat16, enabled=use_bf16):
+        with torch.amp.autocast(device_type=dev_type, dtype=amp_dtype, enabled=use_amp):
             logits = model(imgs)
             loss = F.cross_entropy(logits, labels, reduction="sum")
         total_loss += loss.item()
@@ -337,7 +355,10 @@ def run_single(
     is_cuda = device.startswith("cuda")
     if is_cuda:
         torch.cuda.manual_seed(seed)
-    use_bf16 = is_cuda and torch.cuda.is_bf16_supported()
+    native_bf16 = _has_native_bf16(device)
+    amp_dtype = torch.bfloat16 if native_bf16 else torch.float16
+    use_amp = is_cuda
+    use_scaler = is_cuda and not native_bf16
     dev_type = "cuda" if is_cuda else "cpu"
 
     if noise_rate > 0.0:
@@ -350,20 +371,24 @@ def run_single(
     else:
         train_y = clean_train_y
 
-    # Reinicializa os pesos mantendo o mesmo grafo compilado (zero recompilações entre runs)
     torch.manual_seed(seed)
     fresh = CompactViT()
     model.load_state_dict(fresh.state_dict())
     opt_muon, opt_adam = build_optimizers(
-        model, lr=lr, adam_lr=adam_lr, weight_decay=0.05, device=device
+        model,
+        lr=lr,
+        adam_lr=adam_lr,
+        weight_decay=0.05,
+        device=device,
+        use_bf16_ns=native_bf16,
     )
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
     n_samples = train_x.size(0)
     steps_per_epoch = n_samples // batch_size
     total_steps = epochs * steps_per_epoch
     warmup_steps = max(1, int(total_steps * 0.08))
 
-    # Índices pré-alocados para RandomCrop vetorizado na GPU
     ar = torch.arange(32, device=device)
     grid_y = ar.view(1, 32, 1).expand(batch_size, 32, 32)
     grid_x = ar.view(1, 1, 32).expand(batch_size, 32, 32)
@@ -394,19 +419,29 @@ def run_single(
 
             opt_muon.zero_grad(set_to_none=True)
             opt_adam.zero_grad(set_to_none=True)
-            with torch.amp.autocast(device_type=dev_type, dtype=torch.bfloat16, enabled=use_bf16):
+            with torch.amp.autocast(device_type=dev_type, dtype=amp_dtype, enabled=use_amp):
                 logits = train_model(imgs)
                 loss = F.cross_entropy(logits, labels)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt_muon.step()
-            opt_adam.step()
+
+            if use_scaler:
+                scaler.scale(loss).backward()
+                scaler.unscale_(opt_muon)
+                scaler.unscale_(opt_adam)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                scaler.step(opt_muon)
+                scaler.step(opt_adam)
+                scaler.update()
+            else:
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                opt_muon.step()
+                opt_adam.step()
             step += 1
 
     if is_cuda:
         torch.cuda.synchronize()
     elapsed = time.perf_counter() - t0
-    test_loss, test_acc = evaluate(model, test_x, test_y, device, use_bf16)
+    test_loss, test_acc = evaluate(model, test_x, test_y, device, amp_dtype, use_amp)
     return {
         "noise": noise_rate,
         "gate_max": gate_max,
@@ -421,7 +456,7 @@ def run_single(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark ViT CIFAR-100: Muon vs Muon-Gate.")
     parser.add_argument("--data-dir", type=Path, default=Path("/tmp/cifar100"))
-    parser.add_argument("--out", type=Path, default=Path("vit_cifar100_muon_gate_results.json"))
+    parser.add_argument("--out", type=Path, default=Path("/tmp/vit_cifar100_results.json"))
     parser.add_argument("--epochs", type=int, default=35)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adam-lr", type=float, default=1e-3)
@@ -435,15 +470,18 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    if args.device.startswith("cuda"):
+    is_cuda = args.device.startswith("cuda")
+    gpu_name = torch.cuda.get_device_name(0) if is_cuda else "cpu"
+    native_bf16 = _has_native_bf16(args.device)
+    amp_name = "bf16" if native_bf16 else "fp16"
+    if is_cuda:
         torch.set_float32_matmul_precision("high")
-        print(f"GPU: {torch.cuda.get_device_name(0)} | bf16={torch.cuda.is_bf16_supported()}")
+    print(f"Device: {gpu_name} | native_bf16={native_bf16} | amp={amp_name}")
     total_runs = len(args.noises) * len(args.gates) * len(args.lrs) * len(args.seeds)
-    print(f"Total de runs planejados: {total_runs} ({args.epochs} épocas cada, GPU-resident)")
+    print(f"ViT CIFAR-100 | Total de runs: {total_runs} ({args.epochs} épocas, GPU-resident)")
 
     train_x, clean_train_y, test_x, test_y = load_cifar100_gpu(args.data_dir, args.device)
     base_model = CompactViT().to(args.device)
-    is_cuda = args.device.startswith("cuda")
     train_model = torch.compile(base_model) if (not args.no_compile and is_cuda) else base_model
 
     runs: list[dict] = []
@@ -490,7 +528,7 @@ def main() -> None:
                     args.out.write_text(json.dumps({"runs": runs}, indent=2), encoding="utf-8")
 
     summary: dict = {}
-    print("\n================ RESUMO FINAL (Melhor LR por otimizador, média ± dp) ================")
+    print("\n============== RESUMO FINAL ViT (Melhor LR por otimizador, média ± dp) ==============")
     for noise in args.noises:
         summary[f"noise={noise}"] = {}
         print(f"\n--- CIFAR-100 (noise={noise:.0%}) ---")
@@ -522,10 +560,20 @@ def main() -> None:
                 f"loss={best_lr_entry['mean_loss']:.4f} ± {best_lr_entry['std_loss']:.4f}"
             )
 
-    args.out.write_text(
-        json.dumps({"summary": summary, "runs": runs}, indent=2), encoding="utf-8"
-    )
-    print(f"\nSalvo em: {args.out}")
+    payload = {
+        "benchmark": "vit_cifar100",
+        "device": gpu_name,
+        "amp": amp_name,
+        "epochs": args.epochs,
+        "batch_size": args.batch_size,
+        "adam_lr": args.adam_lr,
+        "summary": summary,
+        "runs": runs,
+    }
+    args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print("\n===JSON_START===")
+    print(json.dumps(payload))
+    print("===JSON_END===")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,132 @@
+{
+  "name": "routed_loop_B_single_k2_muon_fp8",
+  "notes": "RoutedLoop variante B (adapters=1\u00d7256, train_k=(2,), x0=False, share_kv=False, step_feat=(t/k,1/k,k/4), muon, FP8).",
+  "params": 22348672,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.16343,
+  "best_val_loss": 3.184,
+  "best_val_ppl": 24.14,
+  "best_bpb": 1.0834,
+  "avg_tok_s": 110016.8,
+  "peak_vram_gib": 5.74,
+  "elapsed_seconds": 4023.5,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.45174,
+      "val_ppl": 85.78,
+      "bpb": 1.5147
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.78806,
+      "val_ppl": 44.17,
+      "bpb": 1.2889
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.6066,
+      "val_ppl": 36.84,
+      "bpb": 1.2272
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.50486,
+      "val_ppl": 33.28,
+      "bpb": 1.1926
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.4397,
+      "val_ppl": 31.18,
+      "bpb": 1.1704
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.39139,
+      "val_ppl": 29.71,
+      "bpb": 1.1539
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.34196,
+      "val_ppl": 28.27,
+      "bpb": 1.1371
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.30537,
+      "val_ppl": 27.26,
+      "bpb": 1.1247
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.26998,
+      "val_ppl": 26.31,
+      "bpb": 1.1126
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.23878,
+      "val_ppl": 25.5,
+      "bpb": 1.102
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.21615,
+      "val_ppl": 24.93,
+      "bpb": 1.0943
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.19722,
+      "val_ppl": 24.46,
+      "bpb": 1.0879
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.18771,
+      "val_ppl": 24.23,
+      "bpb": 1.0846
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.184,
+      "val_ppl": 24.14,
+      "bpb": 1.0834
+    }
+  ],
+  "multi_k_eval": {
+    "k=1": {
+      "val_loss": 3.68972,
+      "val_ppl": 40.03,
+      "bpb": 1.2555
+    },
+    "k=2": {
+      "val_loss": 3.18027,
+      "val_ppl": 24.05,
+      "bpb": 1.0821
+    },
+    "k=3": {
+      "val_loss": 3.29315,
+      "val_ppl": 26.93,
+      "bpb": 1.1205
+    },
+    "k=4": {
+      "val_loss": 3.49057,
+      "val_ppl": 32.8,
+      "bpb": 1.1877
+    },
+    "k=6": {
+      "val_loss": 3.91287,
+      "val_ppl": 50.04,
+      "bpb": 1.3314
+    },
+    "k=8": {
+      "val_loss": 4.31284,
+      "val_ppl": 74.65,
+      "bpb": 1.4675
+    }
+  }
+}

@@ -56,6 +56,9 @@ Em uma fórmula multiplicativa com expoentes, cada número é o **peso proporcio
 | **18** | **Looped `k=2` + `x0_skip` + `Muon-Gate (0,50)` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `16` | **`3,1759`** 🥇 | **`23,95`** | **`1,081`** | `118,0k` | `4,32 GiB` | `62,6 min` | **`105,04`** |
 | **19** | **`x0_skip` + `Muon-Gate (0,50)` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `10` | `3,2079` | `24,73` | `1,092` | `165,1k` | **`3,38 GiB`** | `44,8 min` | `109,73` |
 | **20** | **Depth-wise RNN + `Muon-Gate (0,50)` (`FP8`)** | [`depth_rnn/`](depth_rnn/README.md) | `22,91M` | `10` | `3,2337` | `25,37` | `1,100` | `125,0k` | `4,24 GiB` | `59,1 min` | `97,60` |
+| **21** | **`routed_loop` B (1 adaptador, `k=2`, `Muon+FP8`)** | [`routed_loop/`](routed_loop/README.md) | `22,35M` | `16` | `3,1840` | `24,14` | `1,083` | `110,0k` | `5,74 GiB` | `67,1 min` | `99,45` |
+| **22** | **`routed_loop` C (4 adapt.+Router, `k=2`, `Muon+FP8`)** | [`routed_loop/`](routed_loop/README.md) | `22,65M` | `16` | `3,1877` | `24,23` | `1,085` | `110,3k` | `5,91 GiB` | `66,7 min` | `98,67` |
+| **23** | **`routed_loop` D (4 adapt.+Router+`k∈{1..4}`+`x0`, `Muon+FP8`)** | [`routed_loop/`](routed_loop/README.md) | `22,65M` | `10–28` | `3,2005` *(k=3: `3,1993`)* | `24,54` | `1,089` | `96,6k` | `7,97 GiB` | `76,2 min` | `91,48` |
 
 ### Resumo da Fase 1 (`18` experimentos concluídos — `~7,9B` tokens no total)
 - 🏆 **Campeão de Eficiência (Score):** `muon_fp8` (**`111,45`** | `3,2115` | `183,4k tok/s` | `3,38 GiB` | `40,3 min` | **100% GGUF padrão**).
@@ -81,7 +84,7 @@ Testar se limitar o teto do *Noise Gate* para `0,50` evita apagar direções sut
 7. **`attn_hybrid`** (`3:1` *Sliding Window* + *Full Attention* para contexto longo `2k–4k+`).
 
 ### Bloco 2C — Exploração científica *(fora do GGUF padrão)*
-8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + ablação KV-Cache):** escada controlada **A → B → C → D** em [`routed_loop/`](routed_loop/README.md) (`B` rodando agora: 1 adaptador; `C`: 4 adaptadores + router; `D`: `k∈{1..4}` + `x0` + extrapolação `k=1..8` + comparação `per-loop KV` vs. `first-loop KV` vs. `last-loop KV`).
+8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + ablação KV-Cache):** escada controlada **A → B → C → D → E** concluída em [`routed_loop/`](routed_loop/README.md) (~~`B`: `3,1840`~~ ✅; ~~`C`: `3,1877`~~ ✅; ~~`D`: `3,1993` em `k=3` e `3,2305` zero-shot em `k=6`~~ ✅; ~~`E`: Mini-MLP Regressor de Ganho Esperado `50k` params venceu `random` em `-0,0051` e esmagou *Confidence Halting* em `-0,0165`~~ ✅!).
 9. **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)** — pista principal `x` intacta + embedding de rascunho `m` (`384` dims) atualizado só com multiplicação + soma (estilo DeepSeek `mHC` / RNN linear moderna).
 10. **`v0_skip`** (*Value Residual*, estilo `modded-nanogpt`).
 
