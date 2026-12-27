@@ -45,7 +45,7 @@ Em uma fórmula multiplicativa com expoentes, cada número é o **peso proporcio
 | **7** | **Looped `k=2` + `Muon` + `FP8`** | [`looped/`](looped/README.md) | `22,03M` | `16` | `3,1846` | `24,16` | `1,084` | `132,7k` | `4,32 GiB` | `55,7 min` | `106,12` |
 | **8** | **`x0_skip` + `Muon` + `FP8`** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `10` | `3,2087` | `24,75` | `1,092` | `167,7k` | **`3,38 GiB`** | `44,6 min` | `109,94` |
 | **9** | **`x0_skip` + `Muon-Gate` + `FP8`** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `10` | `3,2115` | `24,82` | `1,093` | `168,5k` | **`3,38 GiB`** | `43,8 min` | `109,58` |
-| **10** | **Looped `k=2` + `x0_skip` + `Muon` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `16` | **`3,1842`** 🥇 | **`24,15`** | **`1,083`** | `123,8k` | `4,32 GiB` | `60,5 min` | `104,73` |
+| **10** | **Looped `k=2` + `x0_skip` + `Muon` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `16` | `3,1842` | `24,15` | `1,083` | `123,8k` | `4,32 GiB` | `60,5 min` | `104,73` |
 | **11** | **Looped `k=2` + `x0_skip` + `Muon-Gate` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `16` | `3,1866` | `24,21` | `1,084` | `119,9k` | `4,32 GiB` | `61,6 min` | `103,69` |
 | **12** | **Residual 2ª ordem + `Muon` (`FP8`)** | [`residual_2nd/`](residual_2nd/README.md) | `22,03M` | `10` | `3,2113` | `24,81` | `1,093` | `176,6k` | `3,57 GiB` | `42,3 min` | `110,04` |
 | **13** | **Residual 2ª ordem + `Muon-Gate` (`FP8`)** | [`residual_2nd/`](residual_2nd/README.md) | `22,03M` | `10` | `3,2089` | `24,75` | `1,092` | `169,1k` | `3,57 GiB` | `43,7 min` | `109,48` |
@@ -53,6 +53,9 @@ Em uma fórmula multiplicativa com expoentes, cada número é o **peso proporcio
 | **15** | **Depth-wise RNN + `Muon-Gate` (`FP8`)** | [`depth_rnn/`](depth_rnn/README.md) | `22,91M` | `10` | `3,2171` | `24,96` | `1,095` | `126,3k` | `4,24 GiB` | `58,5 min` | `100,28` |
 | **16** | **Treino `NVFP4` + `Muon` (4 bits Blackwell)** | [`train_nvfp4/`](train_nvfp4/README.md) | `22,03M` | `10` | `3,2887` | `26,81` | `1,119` | `107,2k` | `4,00 GiB` | `72,7 min` | `87,67` |
 | **17** | **Treino `NVFP4` + `Muon-Gate` (4 bits Blackwell)** | [`train_nvfp4/`](train_nvfp4/README.md) | `22,03M` | `10` | `3,2905` | `26,86` | `1,120` | `101,4k` | `4,00 GiB` | `74,1 min` | `86,46` |
+| **18** | **Looped `k=2` + `x0_skip` + `Muon-Gate (0,50)` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `16` | **`3,1759`** 🥇 | **`23,95`** | **`1,081`** | `118,0k` | `4,32 GiB` | `62,6 min` | **`105,04`** |
+| **19** | **`x0_skip` + `Muon-Gate (0,50)` (`FP8`)** | [`x0_skip/`](x0_skip/README.md) | `22,03M` | `10` | `3,2079` | `24,73` | `1,092` | `165,1k` | **`3,38 GiB`** | `44,8 min` | `109,73` |
+| **20** | **Depth-wise RNN + `Muon-Gate (0,50)` (`FP8`)** | [`depth_rnn/`](depth_rnn/README.md) | `22,91M` | `10` | `3,2337` | `25,37` | `1,100` | `125,0k` | `4,24 GiB` | `59,1 min` | `97,60` |
 
 ### Resumo da Fase 1 (`18` experimentos concluídos — `~7,9B` tokens no total)
 - 🏆 **Campeão de Eficiência (Score):** `muon_fp8` (**`111,45`** | `3,2115` | `183,4k tok/s` | `3,38 GiB` | `40,3 min` | **100% GGUF padrão**).
@@ -65,11 +68,11 @@ Em uma fórmula multiplicativa com expoentes, cada número é o **peso proporcio
 
 Com **`Muon + FP8`** definido como padrão da bancada (1 treino por ideia, sem precisar dobrar):
 
-### Bloco 2A — Calibração cirúrgica do **`Muon-Gate` (`gate_max = 0,5`)** *(~`2h40`)*
-Testar se limitar o teto do *Noise Gate* para `0,5` evita apagar direções sutis na reta final (`beta > 0,75`):
-1. `looped_k2_x0_skip_muon_gate_g05_fp8` *(caso onde `beta=1,0` perdeu no final, mas vencia até `gate=0,45` — meta: bater `< 3,1842`!)*
-2. `x0_skip_muon_gate_g05_fp8` *(caso onde `beta=1,0` perdeu em rede rasa de 10 camadas)*
-3. `depth_rnn_muon_gate_g05_fp8` *(caso onde `beta=1,0` venceu por `-0,0117` — verificar se `0,5` mantém ou supera)*
+### Bloco 2A — Calibração cirúrgica do **`Muon-Gate` (`gate_max = 0,50`)** *(~`2h40`)*
+Testar se limitar o teto do *Noise Gate* para `0,50` evita apagar direções sutis na reta final (`beta > 0,75`):
+1. ~~`looped_k2_x0_skip_muon_gate_g50_fp8`~~ ✅ **`3,1759` 🥇** (*novo recorde absoluto!* `-0,0083` sobre `Muon` padrão e `-0,0108` sobre `gate_max = 1,00`; `ppl = 23,95`, Score `105,04`!)
+2. ~~`x0_skip_muon_gate_g50_fp8`~~ ✅ **`3,2079`** (*virou o placar!* `-0,0009` sobre `Muon` padrão e `-0,0036` sobre `gate_max = 1,00` — melhor `val_loss` em 10 camadas `FP8`!)
+3. ~~`depth_rnn_muon_gate_g50_fp8`~~ ✅ **`3,2337`** (*redes ruidosas como `depth_rnn` realmente preferiram o filtro forte `gate_max = 1,00` = `3,2171`!*)
 
 ### Bloco 2B — Arquitetura para a **`Khaos-v2`** *(100% compatíveis com `llama.cpp` / GGUF!)*
 4. **`looped_k3_muon_fp8`** (`2 + 6×3 + 2 = 22` camadas lógicas) e **`looped_k4_muon_fp8`** (`28` camadas lógicas) — encontrar o *sweet spot* do loop ([`looped/run.py`](looped/run.py) já pronto).

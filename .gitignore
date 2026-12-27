@@ -21,6 +21,7 @@ models/
 # Dados brutos e processados (usar scripts reprodutíveis)
 data/raw/
 data/processed/
+data/curated/
 data/shards/
 *.jsonl
 *.parquet
