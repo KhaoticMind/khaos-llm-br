@@ -9,8 +9,10 @@
 | Arquivo | Papel |
 | :--- | :--- |
 | [`licenses.py`](licenses.py) | Classificador estrito de licenças (`public_domain_cc0`, `cc_by`, `cc_by_sa` ou rejeitado). Bloqueia automaticamente `NC`, `ND` e `openAccess` genérico sem licença explícita. |
-| [`pdf_clean.py`](pdf_clean.py) | Pipeline de extração e limpeza estrutural de PDFs acadêmicos em 7 estágios usando `pymupdf` (`fitz`) + geometria de blocos. |
-| [`collect_bdtd.py`](collect_bdtd.py) | Coletor retomável da API REST aberta da **BDTD/Ibict** que gera um `.parquet` separado por tipo de licença em `data/curated/bdtd/` (fora do Git). |
+| [`pdf_clean.py`](pdf_clean.py) | Pipeline de extração e limpeza estrutural de PDFs acadêmicos (guarda anti-NC no texto bruto, geometria de blocos, idioma por página, tabelas quebradas, PII e heurísticas Gopher/FineWeb). |
+| [`jats_clean.py`](jats_clean.py) | Extrator de **JATS XML (SciELO)** para Markdown limpo preservando seções, tabelas Markdown reais (`\| col \|`) e anonimização de PII. |
+| [`collect_bdtd.py`](collect_bdtd.py) | Coletor retomável da API REST aberta da **BDTD/Ibict** (`data/curated/bdtd/`). |
+| [`collect_scielo.py`](collect_scielo.py) | Coletor retomável da **SciELO Brasil (`collection=scl`)** via ArticleMeta + JATS XML (`data/curated/scielo/`). |
 
 Para a explicação completa e didática da nossa política de licenças e dos 7 filtros de limpeza de PDF, leia [`docs/32-curadoria-dados-e-licencas.md`](../docs/32-curadoria-dados-e-licencas.md).
 
@@ -42,4 +44,7 @@ data/curated/bdtd/
 
 # 3. Coletar apenas licenças 100% permissivas (sem ShareAlike)
 .venv/bin/python -u curation/collect_bdtd.py --limit 500 --buckets public_domain_cc0 cc_by
+
+# 4. Coletar artigos científicos SciELO Brasil em JATS XML (com tabelas Markdown + CC BY 4.0)
+.venv/bin/python -u curation/collect_scielo.py --from-date 2018-01-01 --limit 1000
 ```

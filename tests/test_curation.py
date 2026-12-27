@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from curation.jats_clean import parse_scielo_jats  # noqa: E402
 from curation.licenses import classify_license_string, classify_record_licenses  # noqa: E402
 from curation.pdf_clean import clean_academic_pages, redact_pii  # noqa: E402
 
@@ -202,3 +203,48 @@ def test_redact_pii_scrubs_contacts_without_touching_issn_or_years() -> None:
     assert "123.456.789-00" not in cleaned
     assert "99876-5432" not in cleaned
     assert "ISSN 1984-2345" in cleaned and "2024" in cleaned
+
+
+def test_parse_scielo_jats_extracts_pt_subarticle_and_markdown_table() -> None:
+    xml = """
+    <article xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en">
+      <front>
+        <journal-meta><journal-title>Revista Brasileira de Ciência</journal-title></journal-meta>
+        <article-meta>
+          <pub-date><year>2024</year></pub-date>
+          <permissions>
+            <license xlink:href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</license>
+          </permissions>
+        </article-meta>
+      </front>
+      <sub-article xml:lang="pt">
+        <front-stub>
+          <title-group>
+            <article-title>Estudo sobre saúde pública no Brasil</article-title>
+          </title-group>
+        </front-stub>
+        <body>
+          <sec>
+            <title>Resultados</title>
+            <p>A pesquisa avaliou o desempenho dos atendimentos na atenção básica em diferentes
+            municípios do Brasil ao longo de dois anos, mostrando melhora nos indicadores de saúde
+            e redução do tempo de espera para consultas com a equipe multiprofissional.</p>
+            <table-wrap>
+              <table>
+                <tr><th>Região</th><th>Atendimentos</th></tr>
+                <tr><td>Nordeste</td><td>1.250</td></tr>
+                <tr><td>Sudeste</td><td>2.400</td></tr>
+              </table>
+            </table-wrap>
+          </sec>
+        </body>
+      </sub-article>
+    </article>
+    """
+    res = parse_scielo_jats(xml, min_clean_chars=150)
+    assert res.reject_reason is None
+    assert res.license_decision.bucket == "cc_by"
+    assert res.num_tables == 1
+    assert "| Região | Atendimentos |" in res.text
+    assert "| Nordeste | 1.250 |" in res.text
+    assert "# Estudo sobre saúde pública no Brasil" in res.text

@@ -1,0 +1,516 @@
+"""Experimento Autoral `routed_loop`: Adaptadores Roteáveis + Sinal Contínuo `(t/k, 1/k, k/4)`.
+
+Escada científica controlada (todos em `Muon + FP8`, régua A = `looped_k2_muon_fp8` = `3,1846`):
+- **Variante B (`--variant B`):** 1 adaptador SwiGLU fino (`384 -> 256 -> 384`) na entrada do
+  miolo compartilhado de 6 camadas, condicionado no vetor de passo `(t/k, 1/k, k/4)`. Sem router.
+- **Variante C (`--variant C`):** 4 adaptadores SwiGLU finos em paralelo (`384 -> 128 -> 384`)
+  + Router (`Softmax`) condicionado em `(x, step_emb)` misturando os 4 adaptadores a cada volta
+  (com pequena *load-balancing loss* auxiliar para evitar colapso do router).
+- **Variante D (`--variant D`):** Arquitetura de C + `k` sorteado por passo (`k ∈ {1,2,3,4}`)
+  + reinjeção aprendível de `x0` na entrada do loop (estilo Huginn, para evitar deriva ao
+  extrapolar para `k = 6, 8` na inferência).
+
+Suporta ainda `--share-kv` (*First-Loop KV Sharing*: calcula `K, V` só na volta 0 e reutiliza
+nas voltas seguintes — mantendo KV-Cache `1×` constante mesmo em `k = 8`!).
+
+Ao final do treino, avalia automaticamente o mesmo checkpoint na validação em
+`k ∈ {1, 2, 3, 4, 6, 8}` e exporta o mapa de uso do Router por volta no `summary.json`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from common import (  # noqa: E402
+    LAB_BYTES_PER_TOKEN,
+    LAB_EVAL_BATCHES,
+    LAB_MAX_STEPS,
+    LAB_MICRO_BATCH,
+    LAB_MODEL_CFG,
+    LAB_SEED,
+    LAB_SEQ_LEN,
+    LAB_VAL_BIN,
+    run_lab_experiment,
+)
+
+from llama_khaos.model import LlamaConfig, RMSNorm, apply_rope, precompute_rope_cache  # noqa: E402
+from llama_khaos.model.block import LlamaBlock  # noqa: E402
+from llama_khaos.model.mlp import LlamaMLP  # noqa: E402
+from llama_khaos.train.dataset import MemmapBatchSampler  # noqa: E402
+
+
+class ThinSwiGLUAdapter(nn.Module):
+    """Adaptador fino residual SwiGLU (`384 -> adapter_dim -> 384`), compatível com FP8."""
+
+    def __init__(self, hidden_size: int, adapter_dim: int) -> None:
+        super().__init__()
+        self.gate_proj = nn.Linear(hidden_size, adapter_dim, bias=False)
+        self.up_proj = nn.Linear(hidden_size, adapter_dim, bias=False)
+        self.down_proj = nn.Linear(adapter_dim, hidden_size, bias=False)
+
+    def forward(self, h: torch.Tensor) -> torch.Tensor:
+        return self.down_proj(F.silu(self.gate_proj(h)) * self.up_proj(h))
+
+
+class LoopEntryModule(nn.Module):
+    """Prepara `x` antes de cada volta do miolo usando `(t/k, 1/k, k/4)` + 1 ou 4 adaptadores."""
+
+    def __init__(
+        self,
+        hidden_size: int,
+        num_adapters: int,
+        adapter_dim: int,
+        rms_norm_eps: float = 1e-5,
+        use_x0_inject: bool = False,
+    ) -> None:
+        super().__init__()
+        self.num_adapters = num_adapters
+        self.use_x0_inject = use_x0_inject
+        self.norm = RMSNorm(hidden_size, eps=rms_norm_eps)
+        self.step_proj = nn.Sequential(
+            nn.Linear(3, 64, bias=True),
+            nn.SiLU(),
+            nn.Linear(64, hidden_size, bias=True),
+        )
+        self.adapters = nn.ModuleList(
+            [ThinSwiGLUAdapter(hidden_size, adapter_dim) for _ in range(num_adapters)]
+        )
+        self.router = nn.Linear(hidden_size, num_adapters, bias=True) if num_adapters > 1 else None
+        if use_x0_inject:
+            # Escalares 1D (AdamW sem decay) para reinjetar x0 na entrada de cada volta
+            self.x_scale = nn.Parameter(torch.ones(1))
+            self.x0_scale = nn.Parameter(torch.zeros(1))
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        x0: torch.Tensor,
+        step_feat: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if self.use_x0_inject:
+            x = self.x_scale.to(x.dtype) * x + self.x0_scale.to(x.dtype) * x0
+
+        step_emb = self._project_step(step_feat, x.dtype)
+        h = self.norm(x) + step_emb
+
+        if self.router is None:
+            return x + self.adapters[0](h), None
+
+        logits = self.router(h.to(dtype=self.router.weight.dtype))
+        probs = F.softmax(logits, dim=-1).to(dtype=x.dtype)  # (B, T, num_adapters)
+        mixed = torch.zeros_like(x)
+        for j, adapter in enumerate(self.adapters):
+            mixed = mixed + probs[..., j : j + 1] * adapter(h)
+        return x + mixed, probs
+
+    @torch.compiler.disable
+    def _project_step(self, step_feat: torch.Tensor, target_dtype: torch.dtype) -> torch.Tensor:
+        """Projeta `(1, 3) -> (1, 1, D)` fora da fusão Inductor (evita bug de redução com FP8)."""
+        w_dtype = self.step_proj[0].weight.dtype
+        return self.step_proj(step_feat.view(1, 3).to(dtype=w_dtype)).to(target_dtype).unsqueeze(1)
+
+
+class KVShareAttention(nn.Module):
+    """Atenção GQA idêntica à `LlamaAttention`, com opção de reutilizar `(K, V)` da volta 0."""
+
+    def __init__(self, config: LlamaConfig) -> None:
+        super().__init__()
+        self.num_heads = config.num_attention_heads
+        self.num_kv_heads = config.num_key_value_heads
+        self.num_kv_groups = config.num_kv_groups
+        self.head_dim = config.head_dim
+        self.q_proj = nn.Linear(config.hidden_size, self.num_heads * self.head_dim, bias=False)
+        self.k_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim, bias=False)
+        self.v_proj = nn.Linear(config.hidden_size, self.num_kv_heads * self.head_dim, bias=False)
+        self.o_proj = nn.Linear(self.num_heads * self.head_dim, config.hidden_size, bias=False)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        cached_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+        bsz, seq_len, _ = x.shape
+        q = self.q_proj(x).view(bsz, seq_len, self.num_heads, self.head_dim).transpose(1, 2)
+        if cached_kv is None:
+            k = self.k_proj(x).view(bsz, seq_len, self.num_kv_heads, self.head_dim).transpose(1, 2)
+            v = self.v_proj(x).view(bsz, seq_len, self.num_kv_heads, self.head_dim).transpose(1, 2)
+            q, k = apply_rope(q, k, cos, sin)
+            kv_out = (k, v)
+        else:
+            k, v = cached_kv
+            # Aplica RoPE somente em Q (K já foi rotacionado na volta 0)
+            q, _ = apply_rope(q, q, cos, sin)
+            kv_out = cached_kv
+
+        if self.num_kv_groups > 1:
+            k_attn = k.repeat_interleave(self.num_kv_groups, dim=1)
+            v_attn = v.repeat_interleave(self.num_kv_groups, dim=1)
+        else:
+            k_attn, v_attn = k, v
+
+        out = F.scaled_dot_product_attention(q, k_attn, v_attn, is_causal=True)
+        out = out.transpose(1, 2).contiguous().view(bsz, seq_len, self.num_heads * self.head_dim)
+        return self.o_proj(out), kv_out
+
+
+class SharedRecurrentBlock(nn.Module):
+    """Bloco Llama compartilhado no miolo (100% compartilhado; consciência vem do LoopEntry)."""
+
+    def __init__(self, config: LlamaConfig) -> None:
+        super().__init__()
+        self.input_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.self_attn = KVShareAttention(config)
+        self.post_attention_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.mlp = LlamaMLP(config)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        cos: torch.Tensor,
+        sin: torch.Tensor,
+        cached_kv: tuple[torch.Tensor, torch.Tensor] | None = None,
+    ) -> tuple[torch.Tensor, tuple[torch.Tensor, torch.Tensor]]:
+        attn_out, kv_out = self.self_attn(self.input_layernorm(x), cos, sin, cached_kv=cached_kv)
+        x = x + attn_out
+        x = x + self.mlp(self.post_attention_layernorm(x))
+        return x, kv_out
+
+
+class RoutedLoopLlamaForCausalLM(nn.Module):
+    """Llama `2 + 6×k + 2` com adaptadores roteáveis + `(t/k, 1/k, k/4)` na entrada do miolo."""
+
+    def __init__(
+        self,
+        config: LlamaConfig,
+        *,
+        num_adapters: int = 1,
+        adapter_dim: int = 256,
+        train_loops: tuple[int, ...] = (2,),
+        eval_loops: int = 2,
+        use_x0_inject: bool = False,
+        share_kv: bool = False,
+        aux_balance_weight: float = 0.01,
+        num_prelude: int = 2,
+        num_coda: int = 2,
+    ) -> None:
+        super().__init__()
+        num_recurrent = config.num_hidden_layers - num_prelude - num_coda
+        if num_recurrent <= 0:
+            raise ValueError("Configuração inválida de prelude/coda.")
+
+        self.config = config
+        self.train_loops = train_loops
+        self.eval_loops = eval_loops
+        self.share_kv = share_kv
+        self.aux_balance_weight = aux_balance_weight
+        self._rng = random.Random(LAB_SEED)
+
+        self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size)
+        self.prelude = nn.ModuleList([LlamaBlock(config) for _ in range(num_prelude)])
+        self.loop_entry = LoopEntryModule(
+            hidden_size=config.hidden_size,
+            num_adapters=num_adapters,
+            adapter_dim=adapter_dim,
+            rms_norm_eps=config.rms_norm_eps,
+            use_x0_inject=use_x0_inject,
+        )
+        self.recurrent = nn.ModuleList(
+            [SharedRecurrentBlock(config) for _ in range(num_recurrent)]
+        )
+        self.coda = nn.ModuleList([LlamaBlock(config) for _ in range(num_coda)])
+        self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        self.lm_head = nn.Linear(config.hidden_size, config.vocab_size, bias=False)
+
+        cos, sin = precompute_rope_cache(
+            head_dim=config.head_dim,
+            max_seq_len=config.max_position_embeddings,
+            theta=config.rope_theta,
+        )
+        self.register_buffer("rope_cos", cos, persistent=False)
+        self.register_buffer("rope_sin", sin, persistent=False)
+
+        self.apply(self._init_weights)
+        # Inicializa projeção de saída dos adaptadores perto de zero (partida suave)
+        for adapter in self.loop_entry.adapters:
+            nn.init.normal_(adapter.down_proj.weight, mean=0.0, std=0.005)
+        if config.tie_word_embeddings:
+            self.lm_head.weight = self.embed_tokens.weight
+
+    @staticmethod
+    def _init_weights(module: nn.Module) -> None:
+        if isinstance(module, nn.Linear):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
+        elif isinstance(module, nn.Embedding):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
+    def _choose_loops(self, num_loops: int | None) -> int:
+        if num_loops is not None:
+            return num_loops
+        if self.training and len(self.train_loops) > 1:
+            return self._rng.choice(self.train_loops)
+        return self.eval_loops if not self.training else self.train_loops[0]
+
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        targets: torch.Tensor | None = None,
+        *,
+        num_loops: int | None = None,
+        return_router_stats: bool = False,
+    ):
+        _, seq_len = input_ids.shape
+        x0 = self.embed_tokens(input_ids)
+        x = x0
+        cos = self.rope_cos[:seq_len]
+        sin = self.rope_sin[:seq_len]
+
+        for layer in self.prelude:
+            x = layer(x, cos, sin)
+
+        k = self._choose_loops(num_loops)
+        kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(self.recurrent)
+        balance_losses: list[torch.Tensor] = []
+        router_means: list[list[float]] = []
+
+        for loop_idx in range(k):
+            t = loop_idx + 1
+            step_feat = torch.tensor(
+                [t / k, 1.0 / k, k / 4.0], device=x.device, dtype=torch.float32
+            )
+            x, probs = self.loop_entry(x, x0, step_feat)
+            if probs is not None:
+                mean_p = probs.float().mean(dim=(0, 1))  # (num_adapters,)
+                if self.training and self.aux_balance_weight > 0.0:
+                    # Penaliza desbalanceamento (mínimo em distribuição uniforme 1/M)
+                    uniform = 1.0 / mean_p.numel()
+                    balance_losses.append(((mean_p - uniform) ** 2).sum() * mean_p.numel())
+                if return_router_stats:
+                    router_means.append([round(v, 4) for v in mean_p.detach().cpu().tolist()])
+
+            for b_idx, layer in enumerate(self.recurrent):
+                cached = kv_caches[b_idx] if (self.share_kv and loop_idx > 0) else None
+                x, kv_out = layer(x, cos, sin, cached_kv=cached)
+                if self.share_kv and loop_idx == 0:
+                    kv_caches[b_idx] = kv_out
+
+        for layer in self.coda:
+            x = layer(x, cos, sin)
+
+        logits = self.lm_head(self.norm(x))
+        loss = None
+        if targets is not None:
+            loss = F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+            if balance_losses:
+                aux = torch.stack(balance_losses).mean()
+                loss = loss + self.aux_balance_weight * aux
+
+        if return_router_stats:
+            return logits, loss, router_means
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(
+        self,
+        input_ids: torch.Tensor,
+        max_new_tokens: int = 40,
+        temperature: float = 0.0,
+        num_loops: int | None = None,
+    ) -> torch.Tensor:
+        self.eval()
+        out = input_ids
+        for _ in range(max_new_tokens):
+            ctx = out[:, -self.config.max_position_embeddings :]
+            logits, _ = self(ctx, num_loops=num_loops)
+            next_logits = logits[:, -1, :]
+            if temperature <= 0.0:
+                next_id = torch.argmax(next_logits, dim=-1, keepdim=True)
+            else:
+                probs = F.softmax(next_logits / temperature, dim=-1)
+                next_id = torch.multinomial(probs, num_samples=1)
+            out = torch.cat([out, next_id], dim=1)
+        return out
+
+
+def apply_fp8_safe(model: nn.Module) -> None:
+    """Aplica FP8 apenas em `nn.Linear` internas com dimensões múltiplas de 16 (preserva router)."""
+    from torchao.float8 import Float8LinearConfig, convert_to_float8_training
+
+    fp8_cfg = Float8LinearConfig.from_recipe_name("tensorwise")
+    convert_to_float8_training(
+        model,
+        module_filter_fn=lambda m, fqn: (
+            not any(skip in fqn for skip in ("lm_head", "step_proj", "router"))
+            and isinstance(m, nn.Linear)
+            and m.in_features % 16 == 0
+            and m.out_features % 16 == 0
+        ),
+        config=fp8_cfg,
+    )
+
+
+@torch.no_grad()
+def evaluate_multi_k(
+    model: RoutedLoopLlamaForCausalLM,
+    ks: tuple[int, ...] = (1, 2, 3, 4, 6, 8),
+    *,
+    device: str = "cuda",
+) -> dict:
+    """Avalia o mesmo modelo treinado em múltiplos `k` na validação fixa + mapa do Router."""
+    model.eval()
+    val_sampler = MemmapBatchSampler(LAB_VAL_BIN, LAB_SEQ_LEN, seed=LAB_SEED + 1)
+    autocast_ctx = (
+        torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16)
+        if device.startswith("cuda")
+        else nullcontext()
+    )
+    results: dict[str, dict] = {}
+    for k in ks:
+        val_sampler.reset(LAB_SEED + 10_000)
+        losses: list[float] = []
+        last_router: list[list[float]] = []
+        for b_i in range(LAB_EVAL_BATCHES):
+            x, y = val_sampler.next_batch(LAB_MICRO_BATCH, device=device)
+            with autocast_ctx:
+                _, loss, r_stats = model(
+                    x, targets=y, num_loops=k, return_router_stats=(b_i == 0)
+                )
+            assert loss is not None
+            losses.append(loss.item())
+            if b_i == 0:
+                last_router = r_stats
+        avg_loss = sum(losses) / len(losses)
+        ppl = math.exp(min(avg_loss, 20.0))
+        bpb = avg_loss / (math.log(2.0) * LAB_BYTES_PER_TOKEN)
+        entry: dict = {
+            "val_loss": round(avg_loss, 5),
+            "val_ppl": round(ppl, 2),
+            "bpb": round(bpb, 4),
+        }
+        if last_router:
+            entry["router_usage_by_loop"] = last_router
+        results[f"k={k}"] = entry
+    model.train()
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Experimento Routed Loop (variantes B, C e D).")
+    parser.add_argument(
+        "--variant",
+        type=str,
+        default="B",
+        choices=["B", "C", "D"],
+        help="B = 1 adaptador (k=2); C = 4 adaptadores + router (k=2); D = C + k∈{1..4} + x0.",
+    )
+    parser.add_argument(
+        "--optimizer",
+        type=str,
+        default="muon",
+        choices=["adamw", "muon", "muon_gate"],
+    )
+    parser.add_argument("--gate-max", type=float, default=0.5)
+    parser.add_argument("--fp8", action="store_true")
+    parser.add_argument(
+        "--share-kv",
+        action="store_true",
+        help="Ativa First-Loop KV Sharing (1x KV-Cache fixo entre todas as voltas).",
+    )
+    parser.add_argument("--max-steps", type=int, default=LAB_MAX_STEPS)
+    parser.add_argument("--device", type=str, default="cuda")
+    parser.add_argument("--no-compile", action="store_true")
+    args = parser.parse_args()
+
+    if args.variant == "B":
+        num_adapters, adapter_dim = 1, 256
+        train_loops, eval_loops, use_x0 = (2,), 2, False
+        base_tag = "routed_loop_B_single_k2"
+    elif args.variant == "C":
+        num_adapters, adapter_dim = 4, 128
+        train_loops, eval_loops, use_x0 = (2,), 2, False
+        base_tag = "routed_loop_C_router4_k2"
+    else:
+        num_adapters, adapter_dim = 4, 128
+        train_loops, eval_loops, use_x0 = (1, 2, 3, 4), 2, True
+        base_tag = "routed_loop_D_varK_x0"
+
+    model = RoutedLoopLlamaForCausalLM(
+        LAB_MODEL_CFG,
+        num_adapters=num_adapters,
+        adapter_dim=adapter_dim,
+        train_loops=train_loops,
+        eval_loops=eval_loops,
+        use_x0_inject=use_x0,
+        share_kv=args.share_kv,
+    )
+
+    opt_tag = args.optimizer
+    if args.optimizer == "muon_gate" and abs(args.gate_max - 1.0) > 1e-6:
+        opt_tag = f"muon_gate_g{int(round(args.gate_max * 100)):02d}"
+
+    parts = [base_tag]
+    if args.share_kv:
+        parts.append("sharekv")
+    parts.append(opt_tag)
+    if args.fp8:
+        apply_fp8_safe(model)
+        parts.append("fp8")
+    exp_name = "_".join(parts)
+
+    # Para variante D (`k` dinâmico por step), desativa compile ou usa dynamic=True para evitar
+    # recompilações; em B e C (`k=2` fixo), torch.compile compila 1 único grafo estático rápido!
+    use_compile = (not args.no_compile) and (len(train_loops) == 1)
+
+    summary = run_lab_experiment(
+        name=exp_name,
+        model=model,
+        device=args.device,
+        compile_model=use_compile,
+        optimizer_type=args.optimizer,
+        gate_max=args.gate_max,
+        max_steps=args.max_steps,
+        notes=(
+            f"RoutedLoop variante {args.variant} (adapters={num_adapters}×{adapter_dim}, "
+            f"train_k={train_loops}, x0={use_x0}, share_kv={args.share_kv}, "
+            f"step_feat=(t/k,1/k,k/4), {opt_tag}, {'FP8' if args.fp8 else 'bf16'})."
+        ),
+    )
+
+    # Avaliação zero-shot de extrapolação em k = 1, 2, 3, 4, 6, 8
+    raw_model = getattr(model, "_orig_mod", model)
+    extrap = evaluate_multi_k(raw_model, ks=(1, 2, 3, 4, 6, 8), device=args.device)
+    summary["multi_k_eval"] = extrap
+    summary_txt = json.dumps(summary, indent=2, ensure_ascii=False)
+    (Path("experiments") / exp_name / "summary.json").write_text(summary_txt, encoding="utf-8")
+    (Path("checkpoints/experiments") / exp_name / "summary.json").write_text(
+        summary_txt, encoding="utf-8"
+    )
+
+    print("\n=== Extrapolação de Voltas na Validação (`k = 1, 2, 3, 4, 6, 8`) ===")
+    for k_str, vals in extrap.items():
+        r_info = (
+            f" | router={vals['router_usage_by_loop']}" if "router_usage_by_loop" in vals else ""
+        )
+        print(
+            f"  {k_str:4s} | val_loss={vals['val_loss']:.4f} "
+            f"(ppl {vals['val_ppl']:5.2f} | bpb {vals['bpb']:.3f}){r_info}"
+        )
+
+
+if __name__ == "__main__":
+    main()

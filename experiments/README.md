@@ -81,8 +81,9 @@ Testar se limitar o teto do *Noise Gate* para `0,50` evita apagar direções sut
 7. **`attn_hybrid`** (`3:1` *Sliding Window* + *Full Attention* para contexto longo `2k–4k+`).
 
 ### Bloco 2C — Exploração científica *(fora do GGUF padrão)*
-8. **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)** — pista principal `x` intacta + embedding de rascunho `m` (`384` dims) atualizado só com multiplicação + soma (estilo DeepSeek `mHC` / RNN linear moderna).
-9. **`v0_skip`** (*Value Residual*, estilo `modded-nanogpt`).
+8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + ablação KV-Cache):** escada controlada **A → B → C → D** em [`routed_loop/`](routed_loop/README.md) (`B` rodando agora: 1 adaptador; `C`: 4 adaptadores + router; `D`: `k∈{1..4}` + `x0` + extrapolação `k=1..8` + comparação `per-loop KV` vs. `first-loop KV` vs. `last-loop KV`).
+9. **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)** — pista principal `x` intacta + embedding de rascunho `m` (`384` dims) atualizado só com multiplicação + soma (estilo DeepSeek `mHC` / RNN linear moderna).
+10. **`v0_skip`** (*Value Residual*, estilo `modded-nanogpt`).
 
 ### Bloco 2D — Fechamento do Mini-Lab `22M`
 10. **Super-Combo Campeão (`22M`)** — combinar apenas os vencedores provados para bater o recorde definitivo do laboratório e congelar a ficha técnica da **`Khaos-v2`**.
