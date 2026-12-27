@@ -91,6 +91,11 @@ Antes de gastar 12 horas (ou créditos de nuvem) numa arquitetura nova, a regra 
 ### Experimento 12 — **`Muon-Gate`** *(experimento autoral: Noise-Gated Muon com Cosine Schedule)*
 - **Hipótese:** o `Muon` padrão amplifica até a cauda de chiado estatístico (menores valores singulares) para volume `1`, o que pode atrapalhar o ajuste fino na reta final do treino.
 - **Ideia:** usar `Muon` **100% puro** durante o warmup / fase inicial (`β = 0`) e, conforme o `lr` entra no *cosine decay*, subir suavemente `β` (`0 → β_max`) ativando um **Noise Gate espectral cúbico** antes do Newton-Schulz (`X_gated = (1 - β) * X + β * (X @ (Xᵀ @ X))`), silenciando o chiado sem SVD e sem memória extra!
+- **Calibração Fase 2 (`gate_max = 0,5`):** os testes da Fase 1 mostraram que `gate_max = 1,0` vence com folga em arquiteturas ruidosas (`depth_rnn`, `-0,0117`), mas pode ser agressivo demais acima de `0,75` em redes limpas (`looped_k2 + x0_skip`, onde vencia até `gate=0,45` e perdia no final). Testar `gate_max = 0,5` cirurgicamente nos casos em que perdeu e ganhou!
+
+### Experimento 13 — **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)**
+- **Motivação:** o teste da GRU clássica (`depth_rnn`) mostrou que `tanh` + combinação convexa `(1 - z) * s + z * h` estrangula a pista residual.
+- **Ideia (inspirada em DeepSeek `mHC` e `minGRU`):** manter a pista principal `x = x + delta` **100% intacta** e rodar em paralelo um **embedding de rascunho `m`** (`384` dims, inicializado num vetor aprendível `m0`), atualizado ao longo das 10 camadas **apenas com multiplicação + soma (sem `tanh`!)**: `m = apagar * m + escrever * delta`, entrando nas camadas seguintes via `x + ler * m`.
 
 ---
 

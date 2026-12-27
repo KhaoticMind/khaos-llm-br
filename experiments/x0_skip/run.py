@@ -228,8 +228,11 @@ def main() -> None:
     args = parser.parse_args()
 
     model = X0SkipLlamaForCausalLM(LAB_MODEL_CFG, num_loops=args.loops)
-    parts = [f"looped_k{args.loops}_x0_skip" if args.loops > 1 else "x0_skip", args.optimizer]
-    tags = [args.optimizer]
+    opt_tag = args.optimizer
+    if args.optimizer == "muon_gate" and abs(args.gate_max - 1.0) > 1e-6:
+        opt_tag = f"muon_gate_g{int(round(args.gate_max * 100)):02d}"
+    parts = [f"looped_k{args.loops}_x0_skip" if args.loops > 1 else "x0_skip", opt_tag]
+    tags = [opt_tag]
     if args.fp8:
         apply_fp8_tensorwise(model)
         parts.append("fp8")

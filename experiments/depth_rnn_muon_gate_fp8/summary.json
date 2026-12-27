@@ -1,0 +1,100 @@
+{
+  "name": "depth_rnn_muon_gate_fp8",
+  "notes": "Depth-wise GRU compartilhada entre as 10 camadas (lápis+borracha, muon_gate, FP8 tensorwise).",
+  "params": 22914816,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.20083,
+  "best_val_loss": 3.21708,
+  "best_val_ppl": 24.96,
+  "best_bpb": 1.0946,
+  "avg_tok_s": 126334.5,
+  "peak_vram_gib": 4.24,
+  "elapsed_seconds": 3506.8,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.51186,
+      "val_ppl": 91.09,
+      "bpb": 1.5352
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.87998,
+      "val_ppl": 48.42,
+      "bpb": 1.3202
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.67784,
+      "val_ppl": 39.56,
+      "bpb": 1.2514
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.56942,
+      "val_ppl": 35.5,
+      "bpb": 1.2145
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.49736,
+      "val_ppl": 33.03,
+      "bpb": 1.19
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.44236,
+      "val_ppl": 31.26,
+      "bpb": 1.1713
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.38739,
+      "val_ppl": 29.59,
+      "bpb": 1.1526
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.34292,
+      "val_ppl": 28.3,
+      "bpb": 1.1375
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.30793,
+      "val_ppl": 27.33,
+      "bpb": 1.1256
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.27595,
+      "val_ppl": 26.47,
+      "bpb": 1.1147
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.25327,
+      "val_ppl": 25.87,
+      "bpb": 1.107
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.232,
+      "val_ppl": 25.33,
+      "bpb": 1.0997
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.21961,
+      "val_ppl": 25.02,
+      "bpb": 1.0955
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.21708,
+      "val_ppl": 24.96,
+      "bpb": 1.0946
+    }
+  ]
+}

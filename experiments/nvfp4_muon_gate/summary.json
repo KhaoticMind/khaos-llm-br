@@ -1,0 +1,100 @@
+{
+  "name": "nvfp4_muon_gate",
+  "notes": "Treino nativo NVFP4 (E2M1 + E4M3 blk16 + SR no backward, 70 lineares, muon_gate).",
+  "params": 22028160,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.27421,
+  "best_val_loss": 3.29053,
+  "best_val_ppl": 26.86,
+  "best_bpb": 1.1196,
+  "avg_tok_s": 101397.8,
+  "peak_vram_gib": 4.0,
+  "elapsed_seconds": 4448.5,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.53191,
+      "val_ppl": 92.94,
+      "bpb": 1.542
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.88764,
+      "val_ppl": 48.8,
+      "bpb": 1.3228
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.69719,
+      "val_ppl": 40.33,
+      "bpb": 1.258
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.59586,
+      "val_ppl": 36.45,
+      "bpb": 1.2235
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.5325,
+      "val_ppl": 34.21,
+      "bpb": 1.202
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.47984,
+      "val_ppl": 32.45,
+      "bpb": 1.184
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.43239,
+      "val_ppl": 30.95,
+      "bpb": 1.1679
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.39761,
+      "val_ppl": 29.89,
+      "bpb": 1.1561
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.36677,
+      "val_ppl": 28.98,
+      "bpb": 1.1456
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.34246,
+      "val_ppl": 28.29,
+      "bpb": 1.1373
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.32211,
+      "val_ppl": 27.72,
+      "bpb": 1.1304
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.30584,
+      "val_ppl": 27.27,
+      "bpb": 1.1248
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.29162,
+      "val_ppl": 26.89,
+      "bpb": 1.12
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.29053,
+      "val_ppl": 26.86,
+      "bpb": 1.1196
+    }
+  ]
+}

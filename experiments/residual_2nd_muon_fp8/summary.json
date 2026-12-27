@@ -1,0 +1,147 @@
+{
+  "name": "residual_2nd_muon_fp8",
+  "notes": "Residual de 2ª ordem (w1*x_L + w2*x_(L-1), 10 camadas, muon, FP8 tensorwise).",
+  "params": 22028178,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.18902,
+  "best_val_loss": 3.21133,
+  "best_val_ppl": 24.81,
+  "best_bpb": 1.0927,
+  "avg_tok_s": 176643.7,
+  "peak_vram_gib": 3.57,
+  "elapsed_seconds": 2540.3,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.47732,
+      "val_ppl": 88.0,
+      "bpb": 1.5234
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.80405,
+      "val_ppl": 44.88,
+      "bpb": 1.2944
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.63326,
+      "val_ppl": 37.84,
+      "bpb": 1.2362
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.53153,
+      "val_ppl": 34.18,
+      "bpb": 1.2016
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.46403,
+      "val_ppl": 31.95,
+      "bpb": 1.1787
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.41482,
+      "val_ppl": 30.41,
+      "bpb": 1.1619
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.36586,
+      "val_ppl": 28.96,
+      "bpb": 1.1453
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.32587,
+      "val_ppl": 27.82,
+      "bpb": 1.1317
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.29329,
+      "val_ppl": 26.93,
+      "bpb": 1.1206
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.26304,
+      "val_ppl": 26.13,
+      "bpb": 1.1103
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.23856,
+      "val_ppl": 25.5,
+      "bpb": 1.1019
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.22199,
+      "val_ppl": 25.08,
+      "bpb": 1.0963
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.21133,
+      "val_ppl": 24.81,
+      "bpb": 1.0927
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.21137,
+      "val_ppl": 24.81,
+      "bpb": 1.0927
+    }
+  ],
+  "learned_2nd_order_weights": [
+    {
+      "layer": 1,
+      "w_curr": 0.7394,
+      "w_prev": 1.6264
+    },
+    {
+      "layer": 2,
+      "w_curr": 0.7867,
+      "w_prev": 0.3451
+    },
+    {
+      "layer": 3,
+      "w_curr": 0.7745,
+      "w_prev": -0.0748
+    },
+    {
+      "layer": 4,
+      "w_curr": 0.8399,
+      "w_prev": 0.141
+    },
+    {
+      "layer": 5,
+      "w_curr": 1.0088,
+      "w_prev": -0.2403
+    },
+    {
+      "layer": 6,
+      "w_curr": 0.9817,
+      "w_prev": -0.1222
+    },
+    {
+      "layer": 7,
+      "w_curr": 1.0064,
+      "w_prev": -0.3172
+    },
+    {
+      "layer": 8,
+      "w_curr": 1.0103,
+      "w_prev": -0.0629
+    },
+    {
+      "layer": 9,
+      "w_curr": 0.9338,
+      "w_prev": -0.0193
+    }
+  ]
+}
