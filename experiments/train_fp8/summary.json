@@ -1,0 +1,100 @@
+{
+  "name": "train_fp8",
+  "notes": "FP8 (tensorwise) via torchao nas 70 Linears dos blocos; lm_head em bf16.",
+  "params": 22028160,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.24365,
+  "best_val_loss": 3.26161,
+  "best_val_ppl": 26.09,
+  "best_bpb": 1.1098,
+  "avg_tok_s": 190934.8,
+  "peak_vram_gib": 3.44,
+  "elapsed_seconds": 2359.8,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.54415,
+      "val_ppl": 94.08,
+      "bpb": 1.5462
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.96733,
+      "val_ppl": 52.84,
+      "bpb": 1.3499
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.73838,
+      "val_ppl": 42.03,
+      "bpb": 1.272
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.6248,
+      "val_ppl": 37.52,
+      "bpb": 1.2334
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.54457,
+      "val_ppl": 34.62,
+      "bpb": 1.2061
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.48644,
+      "val_ppl": 32.67,
+      "bpb": 1.1863
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.43419,
+      "val_ppl": 31.01,
+      "bpb": 1.1685
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.39057,
+      "val_ppl": 29.68,
+      "bpb": 1.1537
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.35271,
+      "val_ppl": 28.58,
+      "bpb": 1.1408
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.32099,
+      "val_ppl": 27.69,
+      "bpb": 1.13
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.29822,
+      "val_ppl": 27.06,
+      "bpb": 1.1222
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.27783,
+      "val_ppl": 26.52,
+      "bpb": 1.1153
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.26469,
+      "val_ppl": 26.17,
+      "bpb": 1.1108
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.26161,
+      "val_ppl": 26.09,
+      "bpb": 1.1098
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "name": "baseline",
+  "notes": "Llama padrão 10 camadas (22,03M), régua oficial do Mini-Lab.",
+  "params": 22028160,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.23683,
+  "best_val_loss": 3.25763,
+  "best_val_ppl": 25.99,
+  "best_bpb": 1.1084,
+  "avg_tok_s": 164200.9,
+  "peak_vram_gib": 4.01,
+  "elapsed_seconds": 2713.2,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.54871,
+      "val_ppl": 94.51,
+      "bpb": 1.5477
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.95097,
+      "val_ppl": 51.99,
+      "bpb": 1.3444
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.72398,
+      "val_ppl": 41.43,
+      "bpb": 1.2671
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.61383,
+      "val_ppl": 37.11,
+      "bpb": 1.2296
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.54274,
+      "val_ppl": 34.56,
+      "bpb": 1.2054
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.4804,
+      "val_ppl": 32.47,
+      "bpb": 1.1842
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.42554,
+      "val_ppl": 30.74,
+      "bpb": 1.1656
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.38434,
+      "val_ppl": 29.5,
+      "bpb": 1.1516
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.34689,
+      "val_ppl": 28.41,
+      "bpb": 1.1388
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.31764,
+      "val_ppl": 27.6,
+      "bpb": 1.1289
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.2916,
+      "val_ppl": 26.89,
+      "bpb": 1.12
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.27314,
+      "val_ppl": 26.39,
+      "bpb": 1.1137
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.26084,
+      "val_ppl": 26.07,
+      "bpb": 1.1095
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.25763,
+      "val_ppl": 25.99,
+      "bpb": 1.1084
+    }
+  ]
+}

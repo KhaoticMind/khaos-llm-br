@@ -1,0 +1,100 @@
+{
+  "name": "muon_fp8",
+  "notes": "Llama 22M com Muon (match_rms_adamw) nas matrizes 2D + AdamW emb/norm (FP8 tensorwise).",
+  "params": 22028160,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.18586,
+  "best_val_loss": 3.2115,
+  "best_val_ppl": 24.82,
+  "best_bpb": 1.0927,
+  "avg_tok_s": 183386.4,
+  "peak_vram_gib": 3.38,
+  "elapsed_seconds": 2419.8,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.46132,
+      "val_ppl": 86.6,
+      "bpb": 1.518
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.83771,
+      "val_ppl": 46.42,
+      "bpb": 1.3058
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.64318,
+      "val_ppl": 38.21,
+      "bpb": 1.2396
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.53422,
+      "val_ppl": 34.27,
+      "bpb": 1.2025
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.46819,
+      "val_ppl": 32.08,
+      "bpb": 1.1801
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.41477,
+      "val_ppl": 30.41,
+      "bpb": 1.1619
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.36702,
+      "val_ppl": 28.99,
+      "bpb": 1.1457
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.32997,
+      "val_ppl": 27.94,
+      "bpb": 1.133
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.29453,
+      "val_ppl": 26.96,
+      "bpb": 1.121
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.26588,
+      "val_ppl": 26.2,
+      "bpb": 1.1112
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.24694,
+      "val_ppl": 25.71,
+      "bpb": 1.1048
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.22666,
+      "val_ppl": 25.2,
+      "bpb": 1.0979
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.21507,
+      "val_ppl": 24.91,
+      "bpb": 1.094
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.2115,
+      "val_ppl": 24.82,
+      "bpb": 1.0927
+    }
+  ]
+}

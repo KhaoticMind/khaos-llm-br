@@ -1,0 +1,100 @@
+{
+  "name": "looped_k2",
+  "notes": "Looped 2 + 6×2 + 2 = 16 camadas lógicas (RMSNorm próprio por volta, bf16).",
+  "params": 22032768,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.19213,
+  "best_val_loss": 3.21126,
+  "best_val_ppl": 24.81,
+  "best_bpb": 1.0927,
+  "avg_tok_s": 113959.4,
+  "peak_vram_gib": 5.28,
+  "elapsed_seconds": 3889.6,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.66974,
+      "val_ppl": 106.67,
+      "bpb": 1.5889
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.90224,
+      "val_ppl": 49.51,
+      "bpb": 1.3278
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.68284,
+      "val_ppl": 39.76,
+      "bpb": 1.2531
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.57339,
+      "val_ppl": 35.64,
+      "bpb": 1.2159
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.49305,
+      "val_ppl": 32.89,
+      "bpb": 1.1885
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.43731,
+      "val_ppl": 31.1,
+      "bpb": 1.1696
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.38364,
+      "val_ppl": 29.48,
+      "bpb": 1.1513
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.34291,
+      "val_ppl": 28.3,
+      "bpb": 1.1375
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.30254,
+      "val_ppl": 27.18,
+      "bpb": 1.1237
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.2722,
+      "val_ppl": 26.37,
+      "bpb": 1.1134
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.24534,
+      "val_ppl": 25.67,
+      "bpb": 1.1043
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.22566,
+      "val_ppl": 25.17,
+      "bpb": 1.0976
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.21328,
+      "val_ppl": 24.86,
+      "bpb": 1.0933
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.21126,
+      "val_ppl": 24.81,
+      "bpb": 1.0927
+    }
+  ]
+}

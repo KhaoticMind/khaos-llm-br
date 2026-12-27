@@ -85,6 +85,13 @@ Antes de gastar 12 horas (ou créditos de nuvem) numa arquitetura nova, a regra 
 ### Experimento 10 — *Tool Calling* / Saída JSON Estruturada (via SFT)
 - **Ideia:** sem alterar nada na arquitetura do `model.py`, adicionar tokens especiais de ferramenta e treinar uma etapa de SFT com exemplos sintéticos/abertos de chamada de função (`tool_call` / `tool_response`) e JSON estruturado em pt-BR.
 
+### Experimento 11 — Treino em `NVFP4` (4 bits nativo na Blackwell `sm_120`)
+- **Ideia:** aproveitar os Tensor Cores **`NVFP4` (4 bits)** nativos da RTX 5060 Ti (mantendo pesos mestres em `fp32` e usando *stochastic rounding* nos gradientes), medindo no Mini-Lab `22M` o ganho real de `tok/s` e VRAM vs. o impacto em `val_loss` comparado com `bf16` e `FP8`.
+
+### Experimento 12 — **`Muon-Gate`** *(experimento autoral: Noise-Gated Muon com Cosine Schedule)*
+- **Hipótese:** o `Muon` padrão amplifica até a cauda de chiado estatístico (menores valores singulares) para volume `1`, o que pode atrapalhar o ajuste fino na reta final do treino.
+- **Ideia:** usar `Muon` **100% puro** durante o warmup / fase inicial (`β = 0`) e, conforme o `lr` entra no *cosine decay*, subir suavemente `β` (`0 → β_max`) ativando um **Noise Gate espectral cúbico** antes do Newton-Schulz (`X_gated = (1 - β) * X + β * (X @ (Xᵀ @ X))`), silenciando o chiado sem SVD e sem memória extra!
+
 ---
 
 ## 3. Mapa de Escala Futura (além do `0.1B`)

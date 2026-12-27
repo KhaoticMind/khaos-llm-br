@@ -1,0 +1,100 @@
+{
+  "name": "looped_k2_fp8",
+  "notes": "Looped 2 + 6×2 + 2 = 16 camadas lógicas (RMSNorm próprio por volta, AdamW, FP8 tensorwise).",
+  "params": 22032768,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.1982,
+  "best_val_loss": 3.22089,
+  "best_val_ppl": 25.05,
+  "best_bpb": 1.0959,
+  "avg_tok_s": 133381.2,
+  "peak_vram_gib": 4.38,
+  "elapsed_seconds": 3362.4,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.68521,
+      "val_ppl": 108.33,
+      "bpb": 1.5942
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.90461,
+      "val_ppl": 49.63,
+      "bpb": 1.3286
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.68969,
+      "val_ppl": 40.03,
+      "bpb": 1.2554
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.57406,
+      "val_ppl": 35.66,
+      "bpb": 1.2161
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.49876,
+      "val_ppl": 33.07,
+      "bpb": 1.1905
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.43949,
+      "val_ppl": 31.17,
+      "bpb": 1.1703
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.39146,
+      "val_ppl": 29.71,
+      "bpb": 1.154
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.34715,
+      "val_ppl": 28.42,
+      "bpb": 1.1389
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.31167,
+      "val_ppl": 27.43,
+      "bpb": 1.1268
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.27996,
+      "val_ppl": 26.57,
+      "bpb": 1.116
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.25549,
+      "val_ppl": 25.93,
+      "bpb": 1.1077
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.23589,
+      "val_ppl": 25.43,
+      "bpb": 1.101
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.22327,
+      "val_ppl": 25.11,
+      "bpb": 1.0967
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.22089,
+      "val_ppl": 25.05,
+      "bpb": 1.0959
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "name": "muon_gate",
+  "notes": "Muon-Gate autoral (Cosine Gate 0 -> 1.00 após warmup) | bf16.",
+  "params": 22028160,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.18159,
+  "best_val_loss": 3.20192,
+  "best_val_ppl": 24.58,
+  "best_bpb": 1.0895,
+  "avg_tok_s": 149563.3,
+  "peak_vram_gib": 3.95,
+  "elapsed_seconds": 2956.4,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.45968,
+      "val_ppl": 86.46,
+      "bpb": 1.5174
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.82466,
+      "val_ppl": 45.82,
+      "bpb": 1.3014
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.63793,
+      "val_ppl": 38.01,
+      "bpb": 1.2378
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.53445,
+      "val_ppl": 34.28,
+      "bpb": 1.2026
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.46678,
+      "val_ppl": 32.03,
+      "bpb": 1.1796
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.41321,
+      "val_ppl": 30.36,
+      "bpb": 1.1614
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.36206,
+      "val_ppl": 28.85,
+      "bpb": 1.144
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.32447,
+      "val_ppl": 27.78,
+      "bpb": 1.1312
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.28819,
+      "val_ppl": 26.79,
+      "bpb": 1.1188
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.25909,
+      "val_ppl": 26.03,
+      "bpb": 1.1089
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.23539,
+      "val_ppl": 25.42,
+      "bpb": 1.1009
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.2156,
+      "val_ppl": 24.92,
+      "bpb": 1.0941
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.20346,
+      "val_ppl": 24.62,
+      "bpb": 1.09
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.20192,
+      "val_ppl": 24.58,
+      "bpb": 1.0895
+    }
+  ]
+}
