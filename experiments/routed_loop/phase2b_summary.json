@@ -1,0 +1,234 @@
+{
+  "phase": "2B_causal_ablations_D2",
+  "reference": "D2 (0496d18)",
+  "results": {
+    "D2_no_dnorm": {
+      "exp_name": "routed_loop_2B_no_dnorm",
+      "elapsed_min_total": 84.7,
+      "n_params": null,
+      "avg_tok_s": 91050.3,
+      "peak_vram_gib": 7.99,
+      "fresh_k1": 3.320744,
+      "fresh_k2": 3.294504,
+      "fresh_k3": 3.296837,
+      "fresh_k4": 3.307802,
+      "fresh_k6": 3.345018,
+      "fresh_k8": 3.41356,
+      "corr_plugB_dL2": null,
+      "router_max_prob": 0.672853,
+      "router_entropy": 0.827504,
+      "fresh_lam30_mean_k": 1.338535,
+      "fresh_lam30_mixed_minus_offline": [
+        0.000135,
+        -4.6e-05,
+        0.000312
+      ],
+      "fresh_lam30_mixed_minus_linear": [
+        -0.003225,
+        -0.003728,
+        -0.002715
+      ],
+      "fresh_lam30_mixed_minus_shuffled": [
+        -0.002904,
+        -0.003496,
+        -0.0023
+      ],
+      "fresh_lam20_mean_k": 1.653555,
+      "fresh_lam20_mixed_minus_linear": [
+        -0.002352,
+        -0.002809,
+        -0.001896
+      ],
+      "fresh_lam20_mixed_minus_shuffled": [
+        -0.003146,
+        -0.003748,
+        -0.00256
+      ],
+      "orig_lam30_mixed_minus_offline": [
+        -1.5e-05,
+        -0.000199,
+        0.000163
+      ],
+      "orig_lam30_mixed_minus_linear": [
+        -0.003623,
+        -0.004178,
+        -0.00305
+      ],
+      "fresh_uniform_k2_minus_k2": [
+        0.047618,
+        0.045805,
+        0.049458
+      ]
+    },
+    "D2_no_mixed": {
+      "exp_name": "routed_loop_2B_no_mixed",
+      "elapsed_min_total": 79.0,
+      "n_params": null,
+      "avg_tok_s": 97365.5,
+      "peak_vram_gib": 8.06,
+      "fresh_k1": 3.322971,
+      "fresh_k2": 3.287471,
+      "fresh_k3": 3.285875,
+      "fresh_k4": 3.292363,
+      "fresh_k6": 3.316066,
+      "fresh_k8": 3.353223,
+      "corr_plugB_dL2": null,
+      "router_max_prob": 0.656574,
+      "router_entropy": 0.845478,
+      "fresh_lam30_mean_k": 1.44953,
+      "fresh_lam30_mixed_minus_offline": [
+        0.002118,
+        0.001786,
+        0.002465
+      ],
+      "fresh_lam30_mixed_minus_linear": [
+        -0.003499,
+        -0.004274,
+        -0.002739
+      ],
+      "fresh_lam30_mixed_minus_shuffled": [
+        -0.006365,
+        -0.00734,
+        -0.005412
+      ],
+      "fresh_lam20_mean_k": 1.770737,
+      "fresh_lam20_mixed_minus_linear": [
+        -2.3e-05,
+        -0.000609,
+        0.000555
+      ],
+      "fresh_lam20_mixed_minus_shuffled": [
+        -0.005448,
+        -0.006239,
+        -0.004649
+      ],
+      "orig_lam30_mixed_minus_offline": [
+        0.00178,
+        0.00144,
+        0.00212
+      ],
+      "orig_lam30_mixed_minus_linear": [
+        -0.004461,
+        -0.005216,
+        -0.00369
+      ],
+      "fresh_uniform_k2_minus_k2": [
+        0.036246,
+        0.034768,
+        0.037695
+      ]
+    },
+    "D2_no_sharekv": {
+      "exp_name": "routed_loop_2B_no_sharekv",
+      "elapsed_min_total": 90.0,
+      "n_params": null,
+      "avg_tok_s": 84889.1,
+      "peak_vram_gib": 8.06,
+      "fresh_k1": 3.309097,
+      "fresh_k2": 3.293487,
+      "fresh_k3": 3.295585,
+      "fresh_k4": 3.302863,
+      "fresh_k6": 3.326762,
+      "fresh_k8": 3.364415,
+      "corr_plugB_dL2": null,
+      "router_max_prob": 0.646099,
+      "router_entropy": 0.878406,
+      "fresh_lam30_mean_k": 1.054251,
+      "fresh_lam30_mixed_minus_offline": [
+        0.0007,
+        0.000516,
+        0.000884
+      ],
+      "fresh_lam30_mixed_minus_linear": [
+        -0.000247,
+        -0.000494,
+        -2e-06
+      ],
+      "fresh_lam30_mixed_minus_shuffled": [
+        -0.000696,
+        -0.001005,
+        -0.000383
+      ],
+      "fresh_lam20_mean_k": 1.153299,
+      "fresh_lam20_mixed_minus_linear": [
+        -0.000561,
+        -0.000916,
+        -0.000206
+      ],
+      "fresh_lam20_mixed_minus_shuffled": [
+        -0.000941,
+        -0.001368,
+        -0.00051
+      ],
+      "orig_lam30_mixed_minus_offline": [
+        0.00088,
+        0.000701,
+        0.001056
+      ],
+      "orig_lam30_mixed_minus_linear": [
+        -2.7e-05,
+        -0.000271,
+        0.000214
+      ],
+      "fresh_uniform_k2_minus_k2": [
+        0.031444,
+        0.030047,
+        0.032806
+      ]
+    },
+    "D2_single512": {
+      "exp_name": "routed_loop_2B_single512",
+      "elapsed_min_total": 83.8,
+      "n_params": null,
+      "avg_tok_s": 91455.8,
+      "peak_vram_gib": 7.82,
+      "fresh_k1": 3.313594,
+      "fresh_k2": 3.286666,
+      "fresh_k3": 3.289048,
+      "fresh_k4": 3.298673,
+      "fresh_k6": 3.329091,
+      "fresh_k8": 3.378164,
+      "corr_plugB_dL2": null,
+      "router_max_prob": null,
+      "router_entropy": null,
+      "fresh_lam30_mean_k": 1.385413,
+      "fresh_lam30_mixed_minus_offline": [
+        0.00013,
+        -2.4e-05,
+        0.000282
+      ],
+      "fresh_lam30_mixed_minus_linear": [
+        -0.003866,
+        -0.004439,
+        -0.003298
+      ],
+      "fresh_lam30_mixed_minus_shuffled": [
+        -0.004245,
+        -0.004929,
+        -0.003559
+      ],
+      "fresh_lam20_mean_k": 1.742767,
+      "fresh_lam20_mixed_minus_linear": [
+        -0.002047,
+        -0.002484,
+        -0.001562
+      ],
+      "fresh_lam20_mixed_minus_shuffled": [
+        -0.003318,
+        -0.003901,
+        -0.002697
+      ],
+      "orig_lam30_mixed_minus_offline": [
+        -2.3e-05,
+        -0.000213,
+        0.000167
+      ],
+      "orig_lam30_mixed_minus_linear": [
+        -0.004292,
+        -0.004927,
+        -0.003677
+      ],
+      "fresh_uniform_k2_minus_k2": null
+    }
+  }
+}

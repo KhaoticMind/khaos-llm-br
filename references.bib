@@ -1,0 +1,264 @@
+% ==============================================================================
+% references.bib — Bibliografia centralizada do projeto llama-khaos-0.1-br
+% ==============================================================================
+% Organizada por tema:
+%   1. Arquitetura Transformer / Llama & Leis de Escala
+%   2. Otimizadores (AdamW, Muon, EchoMuon, Spectral-Gated Muon)
+%   3. Looped Transformers, Profundidade Adaptativa & Raciocinio Latente
+%   4. LLMs Compactos, Encoders & Corpora em Portugues (PT / PT-BR)
+%   5. Curadoria de Dados em Escala & Benchmarks
+% ==============================================================================
+
+% ------------------------------------------------------------------------------
+% 1. Arquitetura Transformer / Llama & Leis de Escala
+% ------------------------------------------------------------------------------
+
+@inproceedings{vaswani2017attention,
+  title     = {Attention Is All You Need},
+  author    = {Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, {\L}ukasz and Polosukhin, Illia},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2017},
+  eprint    = {1706.03762},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{zhang2019rmsnorm,
+  title     = {Root Mean Square Layer Normalization},
+  author    = {Zhang, Biao and Sennrich, Rico},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2019},
+  eprint    = {1910.07467},
+  archivePrefix = {arXiv}
+}
+
+@article{shazeer2020glu,
+  title   = {{GLU} Variants Improve Transformer},
+  author  = {Shazeer, Noam},
+  journal = {arXiv preprint arXiv:2002.05202},
+  year    = {2020}
+}
+
+@article{su2021roformer,
+  title   = {{RoFormer}: Enhanced Transformer with Rotary Position Embedding},
+  author  = {Su, Jianlin and Lu, Yu and Pan, Shengfeng and Murtadha, Ahmed and Wen, Bo and Liu, Yunfeng},
+  journal = {arXiv preprint arXiv:2104.09864},
+  year    = {2021}
+}
+
+@inproceedings{ainslie2023gqa,
+  title     = {{GQA}: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints},
+  author    = {Ainslie, Joshua and Lee-Thorp, James and de Jong, Michiel and Zemlyanskiy, Yury and Lebr{\'o}n, Federico and Sanghai, Sumit},
+  booktitle = {Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  year      = {2023},
+  eprint    = {2305.13245},
+  archivePrefix = {arXiv}
+}
+
+@article{touvron2023llama,
+  title   = {{LLaMA}: Open and Efficient Foundation Language Models},
+  author  = {Touvron, Hugo and Lavril, Thibaut and Izacard, Gautier and Martinet, Xavier and Lachaux, Marie-Anne and Lacroix, Timoth{\'e}e and Rozi{\`e}re, Baptiste and Goyal, Naman and Hambro, Eric and Azhar, Faisal and others},
+  journal = {arXiv preprint arXiv:2302.13971},
+  year    = {2023}
+}
+
+@article{touvron2023llama2,
+  title   = {Llama 2: Open Foundation and Fine-Tuned Chat Models},
+  author  = {Touvron, Hugo and Martin, Louis and Stone, Kevin and Albert, Peter and Almahairi, Amjad and Babaei, Yasmine and Bashlykov, Nikolay and Batra, Soumya and Bhargava, Prajjwal and Bhosale, Shruti and others},
+  journal = {arXiv preprint arXiv:2307.09288},
+  year    = {2023}
+}
+
+@inproceedings{hoffmann2022chinchilla,
+  title     = {Training Compute-Optimal Large Language Models},
+  author    = {Hoffmann, Jordan and Borgeaud, Sebastian and Mensch, Arthur and Buchatskaya, Elena and Cai, Trevor and Rutherford, Eliza and de Las Casas, Diego and Hendricks, Lisa Anne and Welbl, Johannes and Clark, Aidan and others},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2022},
+  eprint    = {2203.15556},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{dosovitskiy2021vit,
+  title     = {An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale},
+  author    = {Dosovitskiy, Alexey and Beyer, Lucas and Kolesnikov, Alexander and Weissenborn, Dirk and Zhai, Xiaohua and Unterthiner, Thomas and Dehghani, Mostafa and Minderer, Matthias and Heigold, Georg and Gelly, Sylvain and Uszkoreit, Jakob and Houlsby, Neil},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2021},
+  eprint    = {2010.11929},
+  archivePrefix = {arXiv}
+}
+
+% ------------------------------------------------------------------------------
+% 2. Otimizadores (AdamW, Muon, EchoMuon & Analise Espectral)
+% ------------------------------------------------------------------------------
+
+@inproceedings{loshchilov2019adamw,
+  title     = {Decoupled Weight Decay Regularization},
+  author    = {Loshchilov, Ilya and Hutter, Frank},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2019},
+  eprint    = {1711.05101},
+  archivePrefix = {arXiv}
+}
+
+@misc{jordan2024muon,
+  title        = {Muon: An optimizer for hidden layers in neural networks},
+  author       = {Jordan, Keller and Jin, Yuchen and Boza, Vlado and You, Jiacheng and Cesista, Franz and Newhouse, Laker and Bernstein, Jeremy},
+  year         = {2024},
+  howpublished = {\url{https://kellerjordan.github.io/posts/muon/}}
+}
+
+@article{bernstein2024old,
+  title   = {Old Optimizer, New Norm: An Anthology},
+  author  = {Bernstein, Jeremy and Newhouse, Laker},
+  journal = {arXiv preprint arXiv:2409.20325},
+  year    = {2024}
+}
+
+@article{liu2025muon,
+  title   = {Muon is Scalable for {LLM} Training},
+  author  = {Liu, Jingyuan and Su, Jianlin and Yao, Xingcheng and Jiang, Zhejun and Lai, Guokun and Du, Yulun and Qin, Yidao and Xu, Weixin and Lu, Enzhe and Yan, Junjie and others},
+  journal = {arXiv preprint arXiv:2502.16982},
+  year    = {2025}
+}
+
+@misc{mastromichalakis2026echomuon,
+  title        = {{EchoMuon}: Cross-Timescale Gating in {Muon}, and the Learning-Rate Confound in Gated Optimizers},
+  author       = {Mastromichalakis, Stamatis},
+  year         = {2026},
+  howpublished = {\url{https://github.com/MStamatis/echomuon}}
+}
+
+@inproceedings{roy2007effective,
+  title     = {The Effective Rank: A Measure of Effective Dimensionality},
+  author    = {Roy, Olivier and Vetterli, Martin},
+  booktitle = {15th European Signal Processing Conference (EUSIPCO)},
+  pages     = {606--610},
+  year      = {2007}
+}
+
+@misc{khaoticmind2026spectralgatedmuon,
+  title        = {Spectral-Gated {Muon}: An Empirical Investigation of Polynomial Spectral Shrinkage in Orthogonalized Momentum Optimizers},
+  author       = {{KhaoticMind}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/KhaoticMind/spectral-gated-muon}},
+  note         = {Estudo independente derivado da frente de otimizacao do llama-khaos-0.1-br}
+}
+
+% ------------------------------------------------------------------------------
+% 3. Looped Transformers, Profundidade Adaptativa & Raciocinio Latente
+% ------------------------------------------------------------------------------
+
+@inproceedings{dehghani2019universal,
+  title     = {Universal Transformers},
+  author    = {Dehghani, Mostafa and Gouws, Stephan and Vinyals, Oriol and Uszkoreit, Jakob and Kaiser, {\L}ukasz},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2019},
+  eprint    = {1807.03819},
+  archivePrefix = {arXiv}
+}
+
+@article{raposo2024mod,
+  title   = {Mixture-of-Depths: Dynamically Allocating Compute in Transformer-Based Language Models},
+  author  = {Raposo, David and Ritter, Samuel and Richards, Blake A. and Lillicrap, Timothy P. and Humphreys, Peter Conway and Santoro, Adam},
+  journal = {arXiv preprint arXiv:2404.02258},
+  year    = {2024}
+}
+
+@article{geiping2025latent,
+  title   = {Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach},
+  author  = {Geiping, Jonas and McLeish, Sean and Jain, Neel and Kirchenbauer, John and Singh, Siddharth and Bartoldson, Brian R. and Kailkhura, Bhavya and Bhatele, Abhinav and Goldstein, Tom},
+  journal = {arXiv preprint arXiv:2502.05171},
+  year    = {2025}
+}
+
+% ------------------------------------------------------------------------------
+% 4. LLMs Compactos, Encoders & Corpora em Portugues (PT / PT-BR)
+% ------------------------------------------------------------------------------
+
+@article{correa2024teenytinyllama,
+  title   = {{TeenyTinyLlama}: Open-Source Tiny Language Models Trained in Brazilian Portuguese},
+  author  = {Corr{\^e}a, Nicholas Kluge and Falk, Sophia and Fatimah, Shiza and Sen, Aniket and de Oliveira, Nythamar},
+  journal = {arXiv preprint arXiv:2401.16640},
+  year    = {2024},
+  note    = {Apache 2.0; modelos TTL-160m e TTL-460m — referencia de comparacao alvo}
+}
+
+@article{correa2024tucano,
+  title   = {Tucano: Advancing Neural Text Generation for Portuguese},
+  author  = {Corr{\^e}a, Nicholas Kluge and Sen, Aniket and Falk, Sophia and Fatimah, Shiza},
+  journal = {arXiv preprint arXiv:2411.07854},
+  year    = {2024},
+  note    = {Introduz o corpus GigaVerbo (200B tokens) e a familia Tucano (160m a 2b4)}
+}
+
+@article{correa2026tucano2,
+  title   = {Tucano 2 Cool: Better Open Source {LLMs} for Portuguese},
+  author  = {Corr{\^e}a, Nicholas Kluge and others},
+  journal = {arXiv preprint arXiv:2603.03543},
+  year    = {2026},
+  note    = {GigaVerbo-v2 (~320B tokens) e modelos 0.5B--3.7B}
+}
+
+@article{almeida2025classiccpt,
+  title   = {Building High-Quality Datasets for Portuguese {LLMs}: From Common Crawl Snapshots to Industrial-Grade Corpora},
+  author  = {Almeida, Thales Sales and Nogueira, Rodrigo and Pedrini, H{\'e}lio},
+  journal = {arXiv preprint arXiv:2509.08824},
+  year    = {2025},
+  note    = {Introduz o corpus ClassiCC-PT (~120B tokens) e os modelos Curio}
+}
+
+@article{almeida2025curioedu,
+  title   = {{Curi{\'o}-Edu 7B}: Examining Data Selection Impacts in {LLM} Continued Pretraining},
+  author  = {Almeida, Thales Sales and others},
+  journal = {arXiv preprint arXiv:2512.12770},
+  year    = {2025}
+}
+
+@article{brom2026homebrewed,
+  title   = {Homebrewed {SLMs}: Autoregressive and Masked Diffusion Language Models Built at Home for Portuguese},
+  author  = {Brom, Pedro Carvalho},
+  journal = {arXiv preprint arXiv:2610.40533},
+  year    = {2026},
+  note    = {SLMs de 11M--12M treinados do zero em GPU domestica para PT-BR}
+}
+
+@article{oliveira2026bertomelo,
+  title   = {{BERTomelo}: Your Portuguese Encoder Best Friend},
+  author  = {Oliveira, Renn{\^e} Ruan Alves and Van Erven, Gustavo Cordeiro Galv{\~a}o and Garcia, Lu{\'i}s Paulo Faina and others},
+  journal = {arXiv preprint arXiv:2606.28999},
+  year    = {2026},
+  note    = {Encoder ModernBERT monolingue treinado do zero no ClassiCC-PT}
+}
+
+@article{stekel2026dozero,
+  title   = {{DoZero}: Tiny Portuguese Embedding Models Trained from Scratch},
+  author  = {Stekel},
+  journal = {arXiv preprint arXiv:2612.13444},
+  year    = {2026},
+  note    = {Embeddings compactos PT-BR (1.5M--37.5M) avaliados no MTEB-BR}
+}
+
+% ------------------------------------------------------------------------------
+% 5. Curadoria de Dados em Escala & Benchmarks
+% ------------------------------------------------------------------------------
+
+@article{penedo2024fineweb,
+  title   = {The {FineWeb} Datasets: Decanting the Web for the Finest Text Data at Scale},
+  author  = {Penedo, Guilherme and Kydl{\'i}{\v{c}}ek, Hynek and Ben Allal, Loubna and Lozhkov, Anton and Mitchell, Margaret and Raffel, Colin and von Werra, Leandro and Wolf, Thomas},
+  journal = {arXiv preprint arXiv:2406.17557},
+  year    = {2024}
+}
+
+@article{penedo2025fineweb2,
+  title   = {{FineWeb2}: One Pipeline to Scale Them All --- Adapting Pre-Training Data Processing to Every Language},
+  author  = {Penedo, Guilherme and others},
+  journal = {arXiv preprint arXiv:2506.20920},
+  year    = {2025}
+}
+
+@article{nunes2023enem,
+  title   = {Evaluating {GPT-3.5} and {GPT-4} Models on Brazilian University Admission Exams},
+  author  = {Nunes, Desnes and Primi, Ricardo and Pires, Ramon and Lotufo, Roberto and Nogueira, Rodrigo},
+  journal = {arXiv preprint arXiv:2303.17003},
+  year    = {2023},
+  note    = {Referencia do benchmark ENEM Challenge usado na Parte IX}
+}

@@ -83,6 +83,11 @@ Hardware de referência usado no desenvolvimento:
 - [x] **Parte VIII — Marco B (SFT completo):** `100.000` conversas balanceadas em pt-BR (`70% general`, `20% summarization`, `10% rewriting`) × `2` épocas em **`45m 34s`** (`val_loss = 1,7737`) + GGUF Chat/SFT (`Q8_0`, `102,08 MiB`, **`357 tok/s`** em CPU no `llama-cli`) — [`docs/31`](docs/31-sft-resultados-e-comparacao.md)
 - [x] **Parte IX (Benchmark em pt-BR — Base vs. SFT):** ENEM Challenge `0-shot` (`1.431` questões) auditado com 4 métricas — **Base `acc_pmi = 23,83%`** vs. **SFT `acc_pmi = 23,48%`** (zero *catastrophic forgetting*!) e `acc_letter` subindo `17,68% → 19,43%` — [`docs/30`](docs/30-benchmark-enem.md)
 
+## Referências na Literatura (Comparação Alvo & Bibliografia)
+
+- **[TeenyTinyLlama](https://arxiv.org/html/2401.16640v2)** (*Corrêa et al., 2024*, Apache 2.0 — `TTL-160m` e `TTL-460m`) e seus sucessores **[Tucano](https://arxiv.org/abs/2411.07854)** (`Tucano-160m`) / **[Tucano 2](https://arxiv.org/abs/2603.03543)** (`0.5B–3.7B`): embora o `llama-khaos-0.1-br` tenha sido concebido e construído de forma independente (sem derivação ou inspiração no TeenyTinyLlama), consideramos essa família uma espécie de **"irmão mais velho"** no ecossistema aberto de LLMs compactos em português do Brasil e planejamos **comparar diretamente nossos resultados** contra eles na mesma suíte de benchmarks em pt-BR.
+- **Bibliografia completa centralizada:** todas as referências usadas ou acompanhadas pelo projeto (arquitetura Llama, otimizadores como `Muon`/`EchoMuon`, *Looped Transformers*, corpora/SLMs em pt-BR como `ClassiCC-PT`/`Curió`/`Homebrewed SLMs` e benchmarks) ficam reunidas em [`references.bib`](references.bib).
+
 ## Licença
 
 - **Código-fonte:** [MIT License](LICENSE)

@@ -204,19 +204,70 @@ Implementamos e treinamos a **`Variante D2`** (`22,67M` params, `6.700` steps, `
 
 Para isolar **causalmente** qual ingrediente de `D2` fechou o *gap* de `+0,021 → +0,00023` nat, validar o Router em regime **iso-parâmetros** (`99,993%` de paridade) e testar o novo ótimo de `Muon` (`LR = 6e-3`), executamos 5 rodadas completas (`6.700` steps + `E2_*` + `audit.py` automático após cada run → `experiments/routed_loop/phase2b_summary.json`):
 
-| # | ID | Mudança exata vs. `D2` | Parâmetros | Pergunta causal |
-| :-: | :--- | :--- | :---: | :--- |
-| 1 | **`D2_no_dnorm`** | `--no-depth-norm` | `22,65M` | Quanto `DepthOutputNorm` contribui para alinhar a Coda e `k=1..8`? |
-| 2 | **`D2_no_mixed`** | `--no-mixed-depth` | `22,67M` | O treino misto por token é necessário ou `volta 1 univ + share-kv + DepthNorm` bastam? |
-| 3 | **`D2_no_sharekv`** | `--no-share-kv` | `22,67M` | `--share-kv` é indispensável para isolar tokens parados dos ativos? |
-| 4 | **`D2_single512`** | `1×512` (sem Router) | `22,67M` | **Teste iso-parâmetros:** 4 adaptadores roteados batem 1 adaptador único equivalente? |
-| 5 | **`D2_lr6e3`** | `--lr 6e-3` | `22,67M` | `D2` herda o salto de `−0,048` nat do `Muon LR=6e-3` e supera o `Llama 10L` (`3,1589`)? |
+| # | ID | Mudança exata vs. `D2` | Parâmetros | Pergunta causal | Status |
+| :-: | :--- | :--- | :---: | :--- | :--- |
+| 1 | **`D2_no_dnorm`** | `--no-depth-norm` | `22,65M` | Quanto `DepthOutputNorm` contribui para alinhar a Coda e `k=1..8`? | ✅ **`84,7 min`:** `fresh k1/k2/k8 = 3,3207 / 3,2945 / 3,4136` *(piora `+0,010..+0,050` nat vs. `D2`!)*; `Mixed−Off = +0,00014` *(gap continua zerado!)*; `Mixed−Lin = −0,00323` (`λ=0,03`) / `−0,00235` (`λ=0,02`) |
+| 2 | **`D2_no_mixed`** | `--no-mixed-depth` | `22,67M` | O treino misto por token é necessário ou `volta 1 univ + share-kv + DepthNorm` bastam? | ✅ **`79,0 min` (PROVADO CAUSAL!):** `fresh k1/k2/k3/k8 = 3,3230 / 3,2875 / 3,2859 / 3,3532`; **`Mixed−Off` saltou `9×` (`+0,00023 → +0,00212` nat `[+0,00179; +0,00247]`)** e **`Mixed−Lin` em `λ=0,02` colapsou para `−0,00002` nat** *(zero estatístico vs. `−0,00347` em `D2`!)* |
+| 3 | **`D2_no_sharekv`** | `--no-share-kv` | `22,67M` | `--share-kv` é indispensável para isolar tokens parados dos ativos? | ✅ **`90,0 min` (CRÍTICO!):** `fresh k1/k2/k8 = 3,3091 / 3,2935 / 3,3644` *(piora `+0,0104` nat em `k=2`!)*; **`Mixed−Off` triplicou (`+0,00023 → +0,00070` nat)**; **`Mixed−Lin` colapsou `94%` (`−0,00388 → −0,00025`, e na Orig: `−0,00003` = ZERO!)** |
+| 4 | **`D2_single512`** | `1×512` (sem Router) | `22,67M` | **Teste iso-parâmetros:** 4 adaptadores roteados batem 1 adaptador único equivalente? | ✅ **`83,8 min` (NUANÇADO!):** `fresh k1/k2/k8 = 3,3136 / 3,2867 / 3,3782` *(piora `+0,0031..+0,0143` nat em todos os `k` e `−41%` em `λ=0,02`: `−0,00205` vs `−0,00347`!)*; **porém** `Mixed−Off = +0,00013` e `Mixed−Lin (λ=0,03) = −0,00387` empatam — provando que o Router melhora a qualidade base/`k=8`/`λ=0,02`, enquanto o fechamento do *gap* misto vem do tripé `volta 1 univ + treino misto + share-kv`! |
+| 5 | **`D2_lr6e3`** | `--lr 6e-3` | `22,67M` | `D2` herda o salto de `−0,048` nat do `Muon LR=6e-3` e supera o `Llama 10L` (`3,1589`)? | 🟡 Em execução (`step ~650/6.700`) |
+
+#### Validação Externa em Benchmarks Públicos de Português ([`eval_pt_benchmarks.py`](eval_pt_benchmarks.py) → [`pt_benchmarks_results.json`](pt_benchmarks_results.json))
+
+Avaliamos `0-shot` (sem SFT) os 8 modelos prontos em 4 benchmarks públicos oficiais (`CALAME-PT` `2.076` parágrafos, `ARC-Challenge-PT` `1.170`, `HellaSwag-PT` `1.000`, `ASSIN2-RTE` `2.448`), incluindo execução mista real de `E2` no `CALAME-PT`:
+
+| Modelo (`22M`) | `CALAME` EM | `CALAME` PPL | `CALAME` BPB | `HellaSwag` (PMI) | `ASSIN2` PMI / F1 | `E2 CALAME` (`λ=0,03`): `k̄_ctx → k̄_last` | `E2` `mix−off` / `mix−lin` (`λ=0,03`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`base_muon_fp8`** (`10L`) | `36,08%` | `34,4` | `0,9872` | `28,40%` | `58,33%` / `52,74%` | — | — |
+| **`A_looped_k2`** (`k=2`) | **`37,33%`** | **`31,3`** | `0,9771` | `28,30%` | `54,58%` / `54,43%` | — | — |
+| **`D_fase1`** (`k=2`) | `35,79%` | `33,0` | `0,9801` | **`29,40%`** | `51,02%` / `49,53%` | — | — |
+| **`D2_fase2A`** (`k=1 / k=2 / k=4`) | `36,56 / 36,80 / 35,89%` | `34,4 / 32,5 / 33,7` | `0,9873 / 0,9772 / 0,9792` | `28,70 / 28,70 / 29,00%` | `54,0 / 56,9 / 57,8%` (F1 **`57,09%`** 🏆) | `1,170 → 1,214` *(λ=0,02: `1,397 → 1,516`, EM **`36,99%`**)* | **`−0,00029` / `−0,00833`** 🏆 |
+| **`D2_no_dnorm`** (`k=2`) | `36,95%` | `33,5` | `0,9789` | **`29,90%`** | `50,00%` / `33,33%` | `1,272 → 1,383` | `+0,00003` / `−0,00686` |
+| **`D2_no_mixed`** (`k=2`) | `37,09%` | `31,9` | `0,9772` | `28,80%` | `56,45%` / `51,45%` | `1,312 → 1,399` | **`+0,00259`** ❌ / `−0,00582` *(λ=0,02: `−0,00184`)* |
+| **`D2_no_sharekv`** (`k=2`) | `36,75%` | `33,4` | `0,9822` ❌ | `28,80%` | **`59,03%`** / `52,96%` | `1,047 → 1,063` | **`+0,00065`** ❌ / **`−0,00031`** ❌ *(−96%!)* |
+| **`D2_single512`** (`k=2`, s/ Router) | `36,27%` | `33,6` | **`0,9769`** | `28,20%` | `50,00%` / `33,33%` | `1,287 → 1,436` *(+0,149!)* | **`−0,00029` / `−0,00978`** 🏆 |
+
+> **Leitura honesta da validação externa:** toda a assinatura causal de `val.bin` se reproduziu 100% no corpus público inédito `CALAME-PT` (`2.076` parágrafos): `D2_no_mixed` reabre o *gap* (`+0,00259 / +0,00313`), `D2_no_sharekv` colapsa o ganho adaptativo em `96%` (`−0,00031`), e tanto `D2_fase2A` (`−0,00833`) quanto `D2_single512` (`−0,00978`) alocam automaticamente mais voltas na palavra-alvo difícil (`+0,118` a `+0,159` voltas) e batem a referência linear e o embaralhado em execução mista real! *(Ressalvas estatísticas: em `22M`, `ARC-PT` fica no acaso `~21–25%`, diferenças de `< 1 pp` em `CALAME EM%` estão dentro da margem `±1,06 pp`, e todos os runs acima ainda são `seed = 42`.)*
 
 *(Após a bateria `D2` leave-one-out, a escada `F0..F5` de ablação do sinal `[t/k, 1/k, k/4]` + `x0` complementará o estudo antes de escalar para `50M → 100M`.)*
 
-### Fase 2C — Provar Raciocínio Real e Escala (`22M → 50M → 100M`)
-- **Tarefas sintéticas com profundidade conhecida:** adição com transporte (*carry*), composição de funções, busca em grafos (saltos = profundidade), recuperação encadeada (*multi-hop*) e expressões aritméticas aninhadas — verificando se `k` previsto acompanha a complexidade real fora da distribuição!
-- **Escala controlada (`≥ 3` seeds):** `22M → 50M → 100M`, com comparações **iso-tokens** e **iso-FLOPs**, geração incremental real e medição de latência de parede.
+### Fase 2C — ✅ CONCLUÍDA (v1 Exploratória no Colab `Tesla T4`): Benchmark Sintético de Raciocínio (`bench_reasoning_2c.py`)
+
+Executamos o benchmark sintético autocontido [`bench_reasoning_2c.py`](bench_reasoning_2c.py) em `Tesla T4` (`fp16` nativo, `4.500` steps × `bs = 128`, `AdamW LR = 1e-3`, `seed = 42`, **sem rascunho/CoT textual**) comparando `llama_10L` (`7,90M`) contra `D2_sharekv` (`8,13M`) e `D2_fullkv` (`8,13M`, `share_kv=False`) em 3 famílias algorítmicas (`graph` `d=1..4` ID / `5..6` OOD; `carry` `c=0..4` ID / `5..6` OOD; `expr` `d=1..4` ID / `5..6` OOD). Resultados brutos em [`reasoning_2c_results.json`](reasoning_2c_results.json):
+
+| Modelo | Tempo (T4) | Média ID (`k=1` → `k=4`) | Média OOD (`k=1` → `k=4`) | `carry` (`c0..c4`) | `expr d1` | `expr d2..d4` | `graph d1..d4` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`llama_10L`** (`7,90M`) | `9,5 min` | `47,72%` | `6,38%` | `88,7% – 98,0%` | `96,1%` | `9,8% – 10,9%` *(~chute `10%`)* | `6,2% – 9,4%` *(~chute `8,3%`)* |
+| **`D2_sharekv`** (`8,13M`) | `21,2 min` | **`50,87%` → `50,72%`** | `5,66%` → `5,34%` | **`100,0%`** em todos | **`100,0%`** | `8,6% – 11,3%` *(~chute)* | `5,9% – 9,4%` *(~chute)* |
+| **`D2_fullkv`** (`8,13M`) | `22,4 min` | **`51,14%` → `51,14%`** | `6,45%` → `6,64%` | **`100,0%`** em todos | `98,0%` | `9,8% – 16,0%` *(~chute)* | `4,7% – 10,6%` *(~chute)* |
+
+#### Diagnóstico Honesto da Fase 2C (v1)
+1. **O que funcionou:** tanto `D2_sharekv` (`+3,15 pp`) quanto `D2_fullkv` (`+3,42 pp`) superaram o `llama_10L` em acurácia exata *in-distribution*, fechando **`100,0%` em toda a faixa `carry c0..c4`** e `98%–100%` em `expr d1`.
+2. **O que NÃO funcionou (resultado negativo informativo):**
+   - **Desempenho plano de `k=1` a `k=8`** tanto em `D2_sharekv` (`50,87% → 50,75%`) quanto em `D2_fullkv` (`51,14% → 50,99%`), o que também levou o `E2` (`λ = 0,02`) a manter `mean_k ≈ 1,00–1,17` sem diferenciação clara por dificuldade.
+   - **Nenhum dos três modelos (nem mesmo `D2_fullkv` recalculando `K,V` em cada volta)** quebrou a barreira do chute aleatório em `graph` (`ans_loss ≈ 1,24 ≈ ln(12)/2`) nem em `expr d2..d4` (`ans_loss ≈ 1,15 ≈ ln(10)/2`) — mostrando que o gargalo **não** era o `share-kv`, e sim **duas propriedades do desenho v1 do benchmark**:
+     1. **`k=1` já tem 10 camadas (`2 + 6 + 2`):** profundo demais para `carry c0..c4` e `expr d1`, que já atingem `100%` na 1ª volta (sem incentivo para usar `k > 1`);
+     2. **Orçamento/currículo insuficiente para *grokking* em `graph` e `expr d ≥ 2`:** `4.500` steps divididos entre 3 tarefas (`~1.500` steps efetivos por tarefa) não romperam o platô de indução em grafos aleatórios de 12 nós sem currículo.
+3. **Diretriz para eventual `Fase 2C-v2`:** usar um miolo **raso por volta** (ex.: `1 + 2·k + 1` = `4` camadas em `k=1`, `6` em `k=2`, `10` em `k=4`) para que `k=1` genuinamente não resolva problemas de 3–4 saltos em 1 passo, e validar primeiro em tarefas/currículo onde `k=4` efetivamente rompe a barreira (`EM > 80%`) antes de avaliar `E2` adaptativo.
+
+#### Fase 2C-v2 — ✅ CONCLUÍDA (Colab `Tesla T4`, miolo raso `1 + 2·k + 1`, [`bench_reasoning_2c_v2.py`](bench_reasoning_2c_v2.py))
+
+Aplicamos os 4 ajustes da v2 (`1 + 2·k + 1`, loss igual por exemplo, currículo progressivo idêntico `d≤2 → d≤3 → d≤4`, `carry` com largura fixa de 6 dígitos em ID e OOD, `6.000` steps × `bs = 256`, `LR = 2e-3`, `fp16` nativo). Resultados brutos em [`reasoning_2c_v2_results.json`](reasoning_2c_v2_results.json):
+
+| Modelo | Params | Tempo (T4) | Média ID (`k=1 → k=2`) | Média OOD (`k=1 → k=2`) | `vars d1` | `carry c4` | **`carry c5` (OOD)** | **`carry c6` (OOD)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`llama_4L`** *(iso-params)* | `3,18M` | `6,7 min` | `51,86%` | `36,26%` | `99,6%` | `95,3%` | `88,7%` | `84,0%` |
+| **`llama_10L`** *(sub-otim. `LR=2e-3`)* | `7,90M` | `15,2 min` | `43,48%` | `28,78%` | `23,8%` | `91,8%` | `77,3%` | `47,3%` |
+| **`D2_sharekv`** (`1+2k+1`) | `3,41M` | `15,5 min` | **`53,43% → 53,73%`** 🏆 | **`39,06% → 39,39%`** 🏆 | **`100,0%`** | **`99,6%`** | **`99,6%`** *(+10,9 pp!)* | **`93,0%`** *(+9,0 pp!)* |
+| **`D2_fullkv`** (`1+2k+1`) | `3,41M` | `16,1 min` | `48,47% → 49,40%` | `36,52% → 36,85%` | `68,0% → 76,2%` | `90,6% → 91,0%` | `87,1%` | `83,2%` |
+
+**Quatro achados concretos da Fase 2C-v2:**
+1. **`D2_sharekv` venceu com folga no duelo iso-parâmetros (`3,41M` vs. `llama_4L` `3,18M`) e no OOD de vai-um:** `carry c5` OOD saltou de `88,7% → 99,6%` (`+10,9 pp`) e `carry c6` OOD de `84,0% → 93,0%` (`+9,0 pp`), com `vars d1 = 100,0%`!
+2. **`share_kv` ajudou TANTO na convergência quanto no *gap* misto:** `D2_sharekv` bateu `D2_fullkv` em `+4,3 pp` ID / `+2,5 pp` OOD **e** manteve `Mixed − Offline ≈ +0,0000` (enquanto `D2_fullkv` abriu *gap* de `+0,0056` a `+0,0095` nat em `vars_d1` sob execução mista!).
+3. **Prova limpa de `E2` em regime não saturado (`D2_fullkv` em `vars_d1`):** quando `k=1` ainda não saturou (`68,0%`), a 2ª volta (`k=2`) trouxe **`+8,2 pp`** (`76,2%`) — e o **`E2` (`λ = 0,05`) alcançou `76,6%` usando apenas `mean_k = 1,36`** (economizando `64%` das voltas extras!).
+4. **Limitações honestas para registro:** (a) em `graph d1..d4` e `vars d2..d4`, nenhum dos 4 modelos rompeu o platô de *grokking* em `6.000` steps multi-tarefa sem CoT (`~10–17%`); (b) `llama_10L` ficou sub-otimizado no mesmo `LR = 2e-3` sem escalonamento residual `1/√(2L)` — reforçando a regra #6 da Seção 7.2.
+
+*(Próxima frente de escala: `22M → 50M → 100M`, com `≥ 3` seeds, comparações **iso-tokens** e **iso-FLOPs**, e benchmark de latência real `ms/token` em geração incremental.)*
 
 ---
 
@@ -232,7 +283,7 @@ Para isolar **causalmente** qual ingrediente de `D2` fechou o *gap* de `+0,021 �
 | 2 | **Segundo ponto de escala (`50M` ou `100M`)** | `1` seed controlada (`D` vs. `D2 + E2` + `Llama` denso) em **`50M`** (`~3h`) ou **`100M`** (`~8–10h`) | `~3–10h` | Mostra que o ganho adaptativo misto se transfere além da escala exploratória de `22M`. |
 | 3 | **Benchmark real de latência de parede (`ms/token`)** | Geração incremental token a token com KV-cache real (`k=1`, `k=2` fixo vs. `E2` com *early exit* real em vários `λ`) | `~10 min` | Prova (ou delimita honestamente) o *speedup* real em GPU e o *overhead* de roteamento/MLP. |
 | 4 | **Fase 2C — Raciocínio sintético controlado + OOD** | Gerador Python determinístico (grafos/*multi-hop*, adição com *carry*, expressões aninhadas): treino *in-distribution* + teste OOD em `k=4, 6, 8` | `~30 min` | Isola "raciocínio multi-passo" de "memória de fatos/biblioteca" e testa se `k` alocado acompanha a complexidade real. |
-| 5 | **Controle iso-FLOPs (além de iso-tokens)** | Comparar `D2 + E2` (`k̄ ≈ 1,5`) contra `Llama` denso com o **mesmo orçamento total de FLOPs** de treino | `~1–2h` | Elimina o viés de comparar modelos que viram mesmos tokens mas gastaram FLOPs distintos. |
+| 5 | **Controle denso `Llama 16L` (iso-profundidade/FLOPs de `k=2`) + convergência livre** | Rodar [`run_dense16l.py`](run_dense16l.py) (`Llama 16L`, `~31,5M` params, `+42%` params, `1,6×` KV-cache, `LR=1e-3` e `6e-3`) e comparar `D2 + E2` contra `Llama 10L` (iso-params) e `Llama 16L` (iso-FLOPs de `k=2`) em **duas réguas**: (a) **mesmo orçamento de FLOPs/tokens** e (b) **LR tunado por arquitetura + convergência livre** | `~1–2h` | Quantifica qual fração do ganho `10L → 16L` o `D2` captura com `0%` de camadas extras e `1,0×` KV-cache, e elimina vieses de LR/horizonte curto. |
 
 ### 7.2 Regras de Higiene Científica (Nunca Repetir Erros da Auditoria!)
 1. **Separar `exploratory/` e `confirmatory/` em JSONs distintos** (nunca misturar seed usada para escolher hiperparâmetro na média confirmatória sem declarar).
@@ -240,12 +291,22 @@ Para isolar **causalmente** qual ingrediente de `D2` fechou o *gap* de `+0,021 �
 3. **Reportar ICs 95%, teste t pareado + teste exato de sinais + nota de multiplicidade (Holm)** e gerar tabelas/figuras **automaticamente** a partir de um único script de análise (sem copiar números à mão!).
 4. **Calibrar afirmações causais:** distinguir correlação pós-treino de intervenção causal retreinada, distinguir `val_loss` de calibração formal (ECE/Brier) e substituir qualquer slogan tipo "zero VRAM" por descrição exata de estado persistente vs. tensores temporários.
 5. **Se virar repositório/artigo independente:** 100% em inglês, com executores autocontidos (ou commit fixado) e compilação limpa do PDF verificada.
+6. **Justiça de otimização entre arquiteturas (denso raso vs. denso fundo vs. `D2` recorrente):**
+   - **Nunca usar um único LR fixo para profundidades diferentes sem validar** (redes mais fundas como `10L` exigem LR menor e/ou escalonamento residual `1/√(2L)` em `o_proj`/`down_proj`, como observado na `Fase 2C-v2` onde `llama_4L` bateu `llama_10L` em `LR = 2e-3`).
+   - **Separar explicitamente as duas réguas no artigo:** (a) **mesmo nº de passos/FLOPs** (eficiência de treino) vs. (b) **treino até convergência no LR ótimo de cada arquitetura** (teto de capacidade / eficiência de parâmetros e inferência adaptativa), lembrando que no `D2` o mesmo nº de passos é dividido entre `k ∈ {1..4}` + combinações mistas, o que pode sub-otimizar `k = 3, 4` em horizontes curtos (especialmente em benchmarks algorítmicos com *grokking*).
+   - **Em benchmarks sintéticos OOD:** manter formato/largura idênticos entre ID e OOD (como na correção de `carry` 6 dígitos da `2C-v2`) para isolar profundidade de raciocínio de generalização de comprimento de string.
 
 ---
 
 ## 8. Como Reproduzir
 
 ```bash
+# Controle denso Llama 16L (iso-profundidade / iso-FLOPs de D2 k=2, ~31,5M params)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
+  .venv/bin/python -u experiments/routed_loop/run_dense16l.py --fp8
+# (e com o novo ótimo Muon LR=6e-3: adicione `--lr 6e-3`)
+
 # Fase 2B — Runner completo das 5 ablações causais de D2 + E2 + auditoria automática
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
 TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
