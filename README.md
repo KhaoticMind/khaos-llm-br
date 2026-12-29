@@ -1,10 +1,10 @@
-# llama-khaos-0.1-br
+# khaos-llm-br *(antigo `llama-khaos-0.1-br`)*
 
-Construindo, passo a passo e de forma didática, um modelo de linguagem de **~0.1B (100M) parâmetros**, nativamente em **português do Brasil (pt-BR)**, treinado **100% localmente**, com arquitetura compatível com o padrão **Llama** para exportação em **GGUF** e execução no **`llama.cpp`**.
+Laboratório aberto e didático de **pesquisa e treinamento de LLMs nativos em português do Brasil (pt-BR)** — da construção do zero (`v1.0.0`: `llama-khaos-0.1-br`, `~100M` params compatível com **Llama / GGUF / `llama.cpp`**) até curadoria de dados abertos (`curation/`), otimização (`Muon + FP8`) e arquiteturas recorrentes adaptativas (`experiments/routed_loop/`).
 
 > Projeto aberto para estudo e reprodutibilidade: pré-treinamento (base) + SFT (instruções/chat), utilizando apenas dados 100% abertos.
 >
-> **Pesos e GGUF no Hugging Face Hub:**
+> **Pesos e GGUF `v1.0.0` no Hugging Face Hub:**
 > - **Chat / SFT (pronto para conversar):** [`KhaoticMind/llama-khaos-0.1-br`](https://huggingface.co/KhaoticMind/llama-khaos-0.1-br)
 > - **Modelo Base (pré-treino puro, `2B` tokens):** [`KhaoticMind/llama-khaos-0.1-br-base`](https://huggingface.co/KhaoticMind/llama-khaos-0.1-br-base)
 

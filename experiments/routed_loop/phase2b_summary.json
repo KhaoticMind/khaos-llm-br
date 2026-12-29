@@ -229,6 +229,64 @@
         -0.003677
       ],
       "fresh_uniform_k2_minus_k2": null
+    },
+    "D2_lr6e3": {
+      "exp_name": "routed_loop_2B_lr6e3",
+      "elapsed_min_total": 85.1,
+      "n_params": null,
+      "avg_tok_s": 90152.4,
+      "peak_vram_gib": 8.06,
+      "fresh_k1": 3.260038,
+      "fresh_k2": 3.235758,
+      "fresh_k3": 3.237036,
+      "fresh_k4": 3.242917,
+      "fresh_k6": 3.265348,
+      "fresh_k8": 3.321185,
+      "corr_plugB_dL2": null,
+      "router_max_prob": 0.740309,
+      "router_entropy": 0.703565,
+      "fresh_lam30_mean_k": 1.291336,
+      "fresh_lam30_mixed_minus_offline": [
+        0.000366,
+        0.000175,
+        0.000556
+      ],
+      "fresh_lam30_mixed_minus_linear": [
+        -0.003322,
+        -0.00383,
+        -0.002832
+      ],
+      "fresh_lam30_mixed_minus_shuffled": [
+        -0.00351,
+        -0.004111,
+        -0.002928
+      ],
+      "fresh_lam20_mean_k": 1.586929,
+      "fresh_lam20_mixed_minus_linear": [
+        -0.003344,
+        -0.003806,
+        -0.002894
+      ],
+      "fresh_lam20_mixed_minus_shuffled": [
+        -0.003858,
+        -0.004436,
+        -0.003274
+      ],
+      "orig_lam30_mixed_minus_offline": [
+        5.9e-05,
+        -0.000123,
+        0.000242
+      ],
+      "orig_lam30_mixed_minus_linear": [
+        -0.003685,
+        -0.004284,
+        -0.003092
+      ],
+      "fresh_uniform_k2_minus_k2": [
+        0.063785,
+        0.061663,
+        0.065967
+      ]
     }
   }
 }
