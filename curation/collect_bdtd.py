@@ -38,6 +38,7 @@ import requests
 # Permite rodar direto via `.venv/bin/python curation/collect_bdtd.py`
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from curation.categories import classify_bdtd_subjects  # noqa: E402
 from curation.licenses import ALLOWED_BUCKETS, LicenseBucket, classify_record_licenses  # noqa: E402
 from curation.pdf_clean import extract_and_clean_pdf  # noqa: E402
 
@@ -76,6 +77,8 @@ PARQUET_SCHEMA = pa.schema(
         ("dropped_non_pt_pages", pa.int32()),
         ("pii_redactions", pa.int32()),
         ("truncated_at_refs", pa.bool_()),
+        ("subject_area", pa.string()),
+        ("subject_subarea", pa.string()),
         ("text", pa.string()),
     ]
 )
@@ -244,6 +247,8 @@ def _load_existing_state(
             rows = table.to_pylist()
             rows_by_bucket[bucket] = rows
             for r in rows:
+                r.setdefault("subject_area", "")
+                r.setdefault("subject_subarea", "")
                 seen_ids.add(r["record_id"])
                 seen_hashes.add(r["text_sha256"])
                 if r.get("pdf_url"):
@@ -443,16 +448,19 @@ def main() -> None:
                         else str(pub_date or "")
                     )
 
+                    subjects_str = _format_subjects(rec.get("subjects"))
+                    title_str = str(rec.get("title") or "").strip()
+                    subj_area, subj_subarea = classify_bdtd_subjects(subjects_str, title_str)
                     row = {
                         "record_id": rec_id,
                         "source": "bdtd_ibict",
                         "license_bucket": decision.bucket,
                         "license_url": decision.matched_value or "",
-                        "title": str(rec.get("title") or "").strip(),
+                        "title": title_str,
                         "authors": _format_authors(rec.get("authors")),
                         "institution": str(inst).strip(),
                         "year": year.strip(),
-                        "subjects": _format_subjects(rec.get("subjects")),
+                        "subjects": subjects_str,
                         "source_url": source_url,
                         "pdf_url": pdf_url,
                         "text_sha256": text_hash,
@@ -465,6 +473,8 @@ def main() -> None:
                         "dropped_non_pt_pages": cleaned.dropped_non_pt_pages,
                         "pii_redactions": cleaned.pii_redactions,
                         "truncated_at_refs": cleaned.truncated_at_refs,
+                        "subject_area": subj_area,
+                        "subject_subarea": subj_subarea,
                         "text": cleaned.text,
                     }
                     rows_by_bucket[decision.bucket].append(row)

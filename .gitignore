@@ -33,6 +33,7 @@ data/shards/
 .cache/
 wandb/
 runs/
+experiments/muon_gate/llm_runs*/
 *.log
 *.tmp
 

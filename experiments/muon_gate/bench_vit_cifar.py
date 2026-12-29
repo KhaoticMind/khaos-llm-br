@@ -148,6 +148,125 @@ class MuonGateOptimizer(torch.optim.Optimizer):
         return loss
 
 
+class EchoMuonOptimizer(torch.optim.Optimizer):
+    """EchoMuon fiel a Mastromichalakis (2026) com a mesma escala de LR do benchmark.
+
+    Mantém 2º buffer lento (`slow_beta=0.99`), recalcula a base singular de `M1` a cada
+    `gate_every=100` steps via `eigh(M1 M1^T)` e contrai pós-Newton-Schulz em `[0.1, 1.0]`.
+    """
+
+    def __init__(
+        self,
+        params,
+        lr: float = 1e-3,
+        weight_decay: float = 0.05,
+        momentum: float = 0.95,
+        slow_beta: float = 0.99,
+        nesterov: bool = True,
+        ns_steps: int = 5,
+        eps: float = 1e-7,
+        gate_every: int = 100,
+        gate_floor: float = 0.1,
+        gate_lambda: float = 1.0,
+        use_bf16_ns: bool = False,
+    ) -> None:
+        defaults = dict(
+            lr=lr,
+            weight_decay=weight_decay,
+            momentum=momentum,
+            slow_beta=slow_beta,
+            nesterov=nesterov,
+            ns_steps=ns_steps,
+            eps=eps,
+            gate_every=max(1, gate_every),
+            gate_floor=gate_floor,
+            gate_lambda=gate_lambda,
+            use_bf16_ns=use_bf16_ns,
+        )
+        super().__init__(params, defaults)
+        self._t = 0
+
+    @torch.no_grad()
+    def _refresh_gate(self, p: torch.Tensor, group: dict) -> None:
+        st = self.state[p]
+        m1 = st["buf"].float()
+        m2 = st["buf2"].float()
+        if m1.size(0) > m1.size(1):
+            m1, m2 = m1.T, m2.T
+        gram = m1 @ m1.T
+        evals, u_mat = torch.linalg.eigh(gram)
+        evals = evals.clamp_min(1e-12)
+        c_diag = (u_mat.T @ (m2 @ m1.T) @ u_mat).diagonal() / evals
+        med = torch.quantile(c_diag, 0.5).clamp_min(1e-12)
+        st["gate_U"] = u_mat
+        st["gate_g"] = (c_diag / med).clamp(group["gate_floor"], 1.0)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+        self._t += 1
+
+        for group in self.param_groups:
+            lr = group["lr"]
+            wd = group["weight_decay"]
+            mu = group["momentum"]
+            slow_beta = group["slow_beta"]
+            nesterov = group["nesterov"]
+            ns_steps = group["ns_steps"]
+            eps = group["eps"]
+            gate_lambda = group["gate_lambda"]
+            use_bf16_ns = group["use_bf16_ns"]
+            refresh = self._t % group["gate_every"] == 0
+
+            buckets: dict[tuple[int, int], list[tuple[torch.Tensor, torch.Tensor, bool]]] = (
+                defaultdict(list)
+            )
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                g = p.grad
+                st = self.state[p]
+                if "buf" not in st:
+                    st["buf"] = torch.zeros_like(g)
+                    st["buf2"] = torch.zeros_like(g)
+                if refresh:
+                    self._refresh_gate(p, group)
+                buf, buf2 = st["buf"], st["buf2"]
+                buf.mul_(mu).add_(g)
+                buf2.mul_(slow_beta).add_(g)
+                upd = g.add(buf, alpha=mu) if nesterov else buf
+                transposed = upd.size(0) > upd.size(1)
+                if transposed:
+                    upd = upd.T
+                buckets[(upd.size(0), upd.size(1))].append((p, upd, transposed))
+
+            for (_m, n), items in buckets.items():
+                stack = torch.stack([upd for _, upd, _ in items], dim=0)
+                ortho_stack = _newton_schulz_batched(
+                    stack,
+                    beta_gate=0.0,
+                    ns_steps=ns_steps,
+                    eps=eps,
+                    use_bf16=use_bf16_ns and stack.is_cuda,
+                )
+                adj_lr = lr * 0.2 * math.sqrt(n)
+                for idx, (p, _, transposed) in enumerate(items):
+                    o_mat = ortho_stack[idx].float()
+                    st = self.state[p]
+                    if "gate_U" in st and gate_lambda > 0.0:
+                        u_mat, gate_g = st["gate_U"], st["gate_g"]
+                        g_eff = 1.0 - gate_lambda * (1.0 - gate_g)
+                        o_mat = o_mat - u_mat @ ((1.0 - g_eff).unsqueeze(1) * (u_mat.T @ o_mat))
+                    ortho = o_mat.T if transposed else o_mat
+                    if wd != 0.0:
+                        p.mul_(1.0 - lr * wd)
+                    p.add_(ortho.to(dtype=p.dtype), alpha=-adj_lr)
+        return loss
+
+
 def get_cosine_lr(step: int, max_lr: float, min_lr: float, warmup: int, total: int) -> float:
     if step < warmup:
         return max_lr * (step + 1) / max(1, warmup)
@@ -238,6 +357,7 @@ def build_optimizers(
     weight_decay: float,
     device: str,
     use_bf16_ns: bool,
+    method: str = "muon_gate",
 ):
     muon_params, adam_decay, adam_no_decay = [], [], []
     for name, p in model.named_parameters():
@@ -251,14 +371,28 @@ def build_optimizers(
         else:
             adam_no_decay.append(p)
 
-    opt_muon = MuonGateOptimizer(
-        muon_params,
-        lr=lr,
-        weight_decay=weight_decay,
-        momentum=0.95,
-        nesterov=True,
-        use_bf16_ns=use_bf16_ns,
-    )
+    if method == "echomuon":
+        opt_muon: torch.optim.Optimizer = EchoMuonOptimizer(
+            muon_params,
+            lr=lr,
+            weight_decay=weight_decay,
+            momentum=0.95,
+            slow_beta=0.99,
+            nesterov=True,
+            gate_every=100,
+            gate_floor=0.1,
+            gate_lambda=1.0,
+            use_bf16_ns=use_bf16_ns,
+        )
+    else:
+        opt_muon = MuonGateOptimizer(
+            muon_params,
+            lr=lr,
+            weight_decay=weight_decay,
+            momentum=0.95,
+            nesterov=True,
+            use_bf16_ns=use_bf16_ns,
+        )
     opt_adam = torch.optim.AdamW(
         [
             {"params": adam_decay, "weight_decay": weight_decay},
@@ -378,6 +512,7 @@ def run_single(
     epochs: int,
     batch_size: int,
     device: str,
+    method: str = "muon_gate",
 ) -> dict:
     torch.manual_seed(seed)
     is_cuda = device.startswith("cuda")
@@ -409,6 +544,7 @@ def run_single(
         weight_decay=0.05,
         device=device,
         use_bf16_ns=native_bf16,
+        method=method,
     )
     scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
 
@@ -441,7 +577,8 @@ def run_single(
             cur_gate = get_cosine_gate(step, warmup_steps, total_steps, gate_max)
             for g in opt_muon.param_groups:
                 g["lr"] = cur_lr
-                g["gate_beta"] = cur_gate
+                if method != "echomuon":
+                    g["gate_beta"] = cur_gate
             for g in opt_adam.param_groups:
                 g["lr"] = cur_adam_lr
 
@@ -471,6 +608,7 @@ def run_single(
     elapsed = time.perf_counter() - t0
     test_loss, test_acc = evaluate(model, test_x, test_y, device, amp_dtype, use_amp)
     return {
+        "method": method,
         "noise": noise_rate,
         "gate_max": gate_max,
         "lr": lr,
@@ -482,12 +620,15 @@ def run_single(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Benchmark ViT CIFAR-100: Muon vs Muon-Gate.")
+    parser = argparse.ArgumentParser(description="Benchmark ViT CIFAR-100: Muon vs Gate vs Echo.")
     parser.add_argument("--data-dir", type=Path, default=Path("/tmp/cifar100"))
     parser.add_argument("--out", type=Path, default=Path("/tmp/vit_cifar100_results.json"))
     parser.add_argument("--epochs", type=int, default=35)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--adam-lr", type=float, default=1e-3)
+    parser.add_argument(
+        "--method", type=str, default="muon_gate", choices=["muon_gate", "echomuon"]
+    )
     parser.add_argument("--noises", type=float, nargs="+", default=[0.0, 0.2])
     parser.add_argument("--gates", type=float, nargs="+", default=[0.0, 0.5, 1.0])
     parser.add_argument("--lrs", type=float, nargs="+", default=[5e-4, 1e-3, 2e-3, 4e-3])
@@ -497,6 +638,7 @@ def main() -> None:
         "--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu"
     )
     args = parser.parse_args()
+    gates = [1.0] if args.method == "echomuon" else args.gates
 
     is_cuda = args.device.startswith("cuda")
     gpu_name = torch.cuda.get_device_name(0) if is_cuda else "cpu"
@@ -504,8 +646,8 @@ def main() -> None:
     amp_name = "bf16" if native_bf16 else "fp16"
     if is_cuda:
         torch.set_float32_matmul_precision("high")
-    print(f"Device: {gpu_name} | native_bf16={native_bf16} | amp={amp_name}")
-    total_runs = len(args.noises) * len(args.gates) * len(args.lrs) * len(args.seeds)
+    print(f"Device: {gpu_name} | native_bf16={native_bf16} | amp={amp_name} | method={args.method}")
+    total_runs = len(args.noises) * len(gates) * len(args.lrs) * len(args.seeds)
     print(f"ViT CIFAR-100 | Total de runs: {total_runs} ({args.epochs} épocas, GPU-resident)")
 
     train_x, clean_train_y, test_x, test_y = load_cifar100_gpu(args.data_dir, args.device)
@@ -513,21 +655,24 @@ def main() -> None:
     train_model = torch.compile(base_model) if (not args.no_compile and is_cuda) else base_model
 
     runs: list[dict] = []
-    done_keys: set[tuple[float, float, float, int]] = set()
+    done_keys: set[tuple[str, float, float, float, int]] = set()
     if args.out.exists():
         prev = json.loads(args.out.read_text(encoding="utf-8"))
         runs = list(prev.get("runs", []))
-        done_keys = {(r["noise"], r["gate_max"], r["lr"], r["seed"]) for r in runs}
+        done_keys = {
+            (r.get("method", "muon_gate"), r["noise"], r["gate_max"], r["lr"], r["seed"])
+            for r in runs
+        }
         if done_keys:
             print(f"Retomando {len(done_keys)} runs já salvos em {args.out}")
 
     idx = 0
     for noise in args.noises:
-        for gate in args.gates:
+        for gate in gates:
             for lr in args.lrs:
                 for seed in args.seeds:
                     idx += 1
-                    key = (noise, gate, lr, seed)
+                    key = (args.method, noise, gate, lr, seed)
                     if key in done_keys:
                         continue
                     res = run_single(
@@ -545,10 +690,11 @@ def main() -> None:
                         epochs=args.epochs,
                         batch_size=args.batch_size,
                         device=args.device,
+                        method=args.method,
                     )
                     runs.append(res)
                     print(
-                        f"[{idx:2d}/{total_runs}] noise={noise:.1f} gate={gate:.2f} "
+                        f"[{idx:2d}/{total_runs}] {args.method} noise={noise:.1f} gate={gate:.2f} "
                         f"lr={lr:.0e} seed={seed} -> acc={res['test_acc']:5.2f}% "
                         f"loss={res['test_loss']:.4f} ({res['elapsed_s']:.1f}s)",
                         flush=True,
@@ -560,13 +706,16 @@ def main() -> None:
     for noise in args.noises:
         summary[f"noise={noise}"] = {}
         print(f"\n--- CIFAR-100 (noise={noise:.0%}) ---")
-        for gate in args.gates:
+        for gate in gates:
             best_lr_entry = None
             for lr in args.lrs:
                 sub = [
                     r
                     for r in runs
-                    if r["noise"] == noise and r["gate_max"] == gate and r["lr"] == lr
+                    if r.get("method", "muon_gate") == args.method
+                    and r["noise"] == noise
+                    and r["gate_max"] == gate
+                    and r["lr"] == lr
                 ]
                 accs = [r["test_acc"] for r in sub]
                 losses = [r["test_loss"] for r in sub]
@@ -580,7 +729,10 @@ def main() -> None:
                 if best_lr_entry is None or entry["mean_acc"] > best_lr_entry["mean_acc"]:
                     best_lr_entry = entry
             assert best_lr_entry is not None
-            label = "Muon (0.00)" if gate == 0.0 else f"Muon-Gate ({gate:.2f})"
+            if args.method == "echomuon":
+                label = "EchoMuon (1.00)"
+            else:
+                label = "Muon (0.00)" if gate == 0.0 else f"Muon-Gate ({gate:.2f})"
             summary[f"noise={noise}"][label] = best_lr_entry
             print(
                 f"  {label:18s} | best_lr={best_lr_entry['lr']:.0e} | "

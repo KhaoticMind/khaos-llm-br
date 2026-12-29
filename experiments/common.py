@@ -95,27 +95,31 @@ def _newton_schulz_gated(
     ns_steps: int = 5,
     ns_coeffs: tuple[float, float, float] = (3.4445, -4.775, 2.0315),
     eps: float = 1e-7,
+    gate_power: int = 1,
 ) -> torch.Tensor:
-    """Ortogonalização Newton-Schulz com pré-filtro Noise Gate cúbico (`s -> s^3`)."""
+    """Ortogonalização Newton-Schulz alinhada ao `torch.optim._muon` + pré-filtro `(X Xᵀ)^p X`."""
     assert g.ndim == 2
     a, b, c = ns_coeffs
-    x = g.to(dtype=torch.bfloat16)
+    x = g.to(dtype=torch.bfloat16, copy=True)
     transposed = x.size(0) > x.size(1)
     if transposed:
         x = x.T
 
-    x = x / (x.norm() + eps)
+    x.div_(x.norm().clamp(min=eps))
 
     if beta_gate > 0.0:
-        x3 = (x @ x.T) @ x
-        x3 = x3 / (x3.norm() + eps)
-        x = (1.0 - beta_gate) * x + beta_gate * x3
-        x = x / (x.norm() + eps)
+        a0 = x @ x.T
+        x_pow = a0 @ x
+        for _ in range(max(0, gate_power - 1)):
+            x_pow = a0 @ x_pow
+        x_pow.div_(x_pow.norm().clamp(min=eps))
+        x = (1.0 - beta_gate) * x + beta_gate * x_pow
+        x.div_(x.norm().clamp(min=eps))
 
     for _ in range(ns_steps):
         gram = x @ x.T
-        gram2 = gram @ gram
-        x = a * x + (b * gram + c * gram2) @ x
+        gram_update = torch.addmm(gram, gram, gram, beta=b, alpha=c)
+        x = torch.addmm(x, gram_update, x, beta=a)
 
     if transposed:
         x = x.T
@@ -123,7 +127,7 @@ def _newton_schulz_gated(
 
 
 class MuonGateOptimizer(torch.optim.Optimizer):
-    """Muon com Noise Gate espectral controlável via `gate_beta` em cada `param_group`."""
+    """Muon com Noise Gate espectral (`v2`: paridade exata com `torch.optim.Muon` em `beta=0`)."""
 
     def __init__(
         self,
@@ -135,6 +139,8 @@ class MuonGateOptimizer(torch.optim.Optimizer):
         ns_steps: int = 5,
         eps: float = 1e-7,
         gate_beta: float = 0.0,
+        gate_power: int = 1,
+        norm_matched: bool = False,
     ) -> None:
         defaults = dict(
             lr=lr,
@@ -144,6 +150,8 @@ class MuonGateOptimizer(torch.optim.Optimizer):
             ns_steps=ns_steps,
             eps=eps,
             gate_beta=gate_beta,
+            gate_power=gate_power,
+            norm_matched=norm_matched,
         )
         super().__init__(params, defaults)
 
@@ -161,7 +169,9 @@ class MuonGateOptimizer(torch.optim.Optimizer):
             nesterov = group["nesterov"]
             ns_steps = group["ns_steps"]
             eps = group["eps"]
-            gate_beta = group["gate_beta"]
+            gate_beta = float(group["gate_beta"])
+            gate_power = int(group.get("gate_power", 1))
+            norm_matched = bool(group.get("norm_matched", False))
 
             for p in group["params"]:
                 if p.grad is None:
@@ -171,12 +181,30 @@ class MuonGateOptimizer(torch.optim.Optimizer):
                 if "momentum_buffer" not in state:
                     state["momentum_buffer"] = torch.zeros_like(g)
                 buf = state["momentum_buffer"]
-                buf.mul_(mu).add_(g)
-                update_in = g.add(buf, alpha=mu) if nesterov else buf
+                buf.lerp_(g, 1.0 - mu)
+                update_in = g.lerp(buf, mu) if nesterov else buf
 
-                ortho = _newton_schulz_gated(
-                    update_in, beta_gate=gate_beta, ns_steps=ns_steps, eps=eps
-                ).to(dtype=p.dtype)
+                if norm_matched and gate_beta > 0.0:
+                    ortho_muon = _newton_schulz_gated(
+                        update_in, beta_gate=0.0, ns_steps=ns_steps, eps=eps
+                    )
+                    ortho_gated = _newton_schulz_gated(
+                        update_in,
+                        beta_gate=gate_beta,
+                        ns_steps=ns_steps,
+                        eps=eps,
+                        gate_power=gate_power,
+                    )
+                    ratio = ortho_gated.norm() / ortho_muon.norm().clamp(min=eps)
+                    ortho = (ortho_muon * ratio).to(dtype=p.dtype)
+                else:
+                    ortho = _newton_schulz_gated(
+                        update_in,
+                        beta_gate=gate_beta,
+                        ns_steps=ns_steps,
+                        eps=eps,
+                        gate_power=gate_power,
+                    ).to(dtype=p.dtype)
 
                 if wd != 0.0:
                     p.mul_(1.0 - lr * wd)
@@ -186,9 +214,109 @@ class MuonGateOptimizer(torch.optim.Optimizer):
         return loss
 
 
-def get_cosine_gate_beta(
-    step: int, warmup_steps: int, max_steps: int, gate_max: float
-) -> float:
+class EchoMuonOptimizer(torch.optim.Optimizer):
+    """EchoMuon fiel a Mastromichalakis (2026) alinhado ao `lerp_` do `torch.optim.Muon`."""
+
+    def __init__(
+        self,
+        params,
+        lr: float = LAB_MAX_LR,
+        weight_decay: float = LAB_WEIGHT_DECAY,
+        momentum: float = 0.95,
+        slow_beta: float = 0.99,
+        nesterov: bool = True,
+        ns_steps: int = 5,
+        eps: float = 1e-7,
+        gate_every: int = 100,
+        gate_floor: float = 0.1,
+        gate_lambda: float = 1.0,
+    ) -> None:
+        defaults = dict(
+            lr=lr,
+            weight_decay=weight_decay,
+            momentum=momentum,
+            slow_beta=slow_beta,
+            nesterov=nesterov,
+            ns_steps=ns_steps,
+            eps=eps,
+            gate_every=max(1, gate_every),
+            gate_floor=gate_floor,
+            gate_lambda=gate_lambda,
+        )
+        super().__init__(params, defaults)
+        self._t = 0
+
+    @torch.no_grad()
+    def _refresh_gate(self, p: torch.Tensor, group: dict) -> None:
+        st = self.state[p]
+        m1 = st["buf"].float()
+        m2 = st["buf2"].float()
+        if m1.size(0) > m1.size(1):
+            m1, m2 = m1.T, m2.T
+        gram = m1 @ m1.T
+        if not torch.isfinite(gram).all():
+            return
+        try:
+            evals, u_mat = torch.linalg.eigh(gram)
+        except RuntimeError:
+            return
+        evals = evals.clamp_min(1e-12)
+        c_diag = (u_mat.T @ (m2 @ m1.T) @ u_mat).diagonal() / evals
+        med = torch.quantile(c_diag, 0.5).clamp_min(1e-12)
+        st["gate_U"] = u_mat
+        st["gate_g"] = (c_diag / med).clamp(group["gate_floor"], 1.0)
+
+    @torch.no_grad()
+    def step(self, closure=None):
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+        self._t += 1
+
+        for group in self.param_groups:
+            lr = group["lr"]
+            wd = group["weight_decay"]
+            mu = group["momentum"]
+            slow_beta = group["slow_beta"]
+            nesterov = group["nesterov"]
+            ns_steps = group["ns_steps"]
+            eps = group["eps"]
+            gate_lambda = group["gate_lambda"]
+            refresh = self._t % group["gate_every"] == 0
+
+            for p in group["params"]:
+                if p.grad is None:
+                    continue
+                g = p.grad
+                st = self.state[p]
+                if "buf" not in st:
+                    st["buf"] = torch.zeros_like(g)
+                    st["buf2"] = torch.zeros_like(g)
+                if refresh:
+                    self._refresh_gate(p, group)
+                buf, buf2 = st["buf"], st["buf2"]
+                buf.lerp_(g, 1.0 - mu)
+                buf2.lerp_(g, 1.0 - slow_beta)
+                update_in = g.lerp(buf, mu) if nesterov else buf
+                ortho = _newton_schulz_gated(
+                    update_in, beta_gate=0.0, ns_steps=ns_steps, eps=eps
+                ).float()
+                if "gate_U" in st and gate_lambda > 0.0:
+                    u_mat, gate_g = st["gate_U"], st["gate_g"]
+                    g_eff = 1.0 - gate_lambda * (1.0 - gate_g)
+                    transposed = ortho.size(0) > ortho.size(1)
+                    o_mat = ortho.T if transposed else ortho
+                    o_mat = o_mat - u_mat @ ((1.0 - g_eff).unsqueeze(1) * (u_mat.T @ o_mat))
+                    ortho = o_mat.T if transposed else o_mat
+                if wd != 0.0:
+                    p.mul_(1.0 - lr * wd)
+                adj_lr = lr * 0.2 * math.sqrt(max(p.shape[0], p.shape[1]))
+                p.add_(ortho.to(dtype=p.dtype), alpha=-adj_lr)
+        return loss
+
+
+def get_cosine_gate_beta(step: int, warmup_steps: int, max_steps: int, gate_max: float) -> float:
     """`0.0` durante o warmup (Muon puro) e sobe em curva cosseno até `gate_max` no final."""
     if step < warmup_steps or gate_max <= 0.0:
         return 0.0
@@ -274,6 +402,37 @@ def build_muon_gate_hybrid_optimizers(
     return [optim_muon, optim_adam]
 
 
+def build_echomuon_hybrid_optimizers(
+    model: nn.Module,
+    lr: float,
+    weight_decay: float,
+    use_fused: bool = True,
+) -> list[torch.optim.Optimizer]:
+    """Cria o par `(EchoMuonOptimizer, AdamW)` com a mesma partição exata do `Muon`."""
+    muon_params, adam_decay, adam_no_decay = _split_muon_adam_params(model)
+    optim_echo = EchoMuonOptimizer(
+        muon_params,
+        lr=lr,
+        weight_decay=weight_decay,
+        momentum=0.95,
+        slow_beta=0.99,
+        nesterov=True,
+        gate_every=100,
+        gate_floor=0.1,
+        gate_lambda=1.0,
+    )
+    optim_adam = torch.optim.AdamW(
+        [
+            {"params": adam_decay, "weight_decay": weight_decay},
+            {"params": adam_no_decay, "weight_decay": 0.0},
+        ],
+        lr=lr,
+        betas=(0.9, 0.95),
+        fused=use_fused,
+    )
+    return [optim_echo, optim_adam]
+
+
 def apply_fp8_tensorwise(model: nn.Module) -> None:
     """Converte todas as camadas lineares internas para FP8 `tensorwise`, mantendo `lm_head`."""
     from torchao.float8 import Float8LinearConfig, convert_to_float8_training
@@ -293,6 +452,9 @@ def run_lab_experiment(
     compile_model: bool = True,
     optimizer_type: str = "adamw",
     gate_max: float = 1.0,
+    gate_power: int = 1,
+    gate_constant: bool = False,
+    norm_matched: bool = False,
     max_steps: int = LAB_MAX_STEPS,
     micro_batch_size: int = LAB_MICRO_BATCH,
     grad_accum_steps: int = LAB_GRAD_ACCUM,
@@ -329,6 +491,10 @@ def run_lab_experiment(
         )
     elif optimizer_type == "muon_gate":
         optimizers = build_muon_gate_hybrid_optimizers(
+            model, lr=max_lr, weight_decay=LAB_WEIGHT_DECAY, use_fused=device.startswith("cuda")
+        )
+    elif optimizer_type == "echomuon":
+        optimizers = build_echomuon_hybrid_optimizers(
             model, lr=max_lr, weight_decay=LAB_WEIGHT_DECAY, use_fused=device.startswith("cuda")
         )
     elif optimizer_type == "adamw":
@@ -390,21 +556,25 @@ def run_lab_experiment(
             warmup_steps=warmup_steps,
             max_steps=max_steps,
         )
-        gate_beta = (
-            get_cosine_gate_beta(
-                step=step - 1,
-                warmup_steps=warmup_steps,
-                max_steps=max_steps,
-                gate_max=gate_max,
-            )
-            if optimizer_type == "muon_gate"
-            else 0.0
-        )
+        if optimizer_type == "muon_gate":
+            if gate_constant:
+                gate_beta = 0.0 if (step - 1) < warmup_steps else gate_max
+            else:
+                gate_beta = get_cosine_gate_beta(
+                    step=step - 1,
+                    warmup_steps=warmup_steps,
+                    max_steps=max_steps,
+                    gate_max=gate_max,
+                )
+        else:
+            gate_beta = 0.0
         for opt in optimizers:
             for group in opt.param_groups:
                 group["lr"] = lr
                 if "gate_beta" in group:
                     group["gate_beta"] = gate_beta
+                    group["gate_power"] = gate_power
+                    group["norm_matched"] = norm_matched
             opt.zero_grad(set_to_none=True)
         accum_loss = 0.0
         for _ in range(grad_accum_steps):
