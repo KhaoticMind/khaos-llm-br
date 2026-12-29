@@ -220,9 +220,36 @@ Para isolar **causalmente** qual ingrediente de `D2` fechou o *gap* de `+0,021 �
 
 ---
 
-## 7. Como Reproduzir
+## 7. Checklist de Rigor para Publicação Científica *(Handoff & Lições do `Muon-Gate`)*
+
+> **Guia permanente para próximas sessões / revisão por pares:** antes de empacotar um artigo científico (em inglês, repo dedicado tipo `spectral-gated-muon`) sobre **`routed_loop` (`Predicting and Realizing the Value of Computation in Looped Language Models`)**, cumprir os **5 pré-requisitos experimentais** (~`15–20h` totais na RTX 5060 Ti após a Fase 2B) e as **regras de higiene estatística** aprendidas na auditoria [`docs/auditoria-muon-gate.md`](../../docs/auditoria-muon-gate.md):
+
+### 7.1 Pré-requisitos Experimentais Obrigatórios
+
+| # | Bloco | Escopo mínimo | Custo est. (RTX 5060 Ti) | O que comprova |
+| :-: | :--- | :--- | :---: | :--- |
+| 1 | **Replicação multi-seed do duelo principal** | **`3` seeds pareadas** (ex.: `42, 101, 102`) em `D + E` vs. `D2 + E2` *(ablações secundárias da Fase 2B podem ficar em 1 seed se explicitado)* | `~5h20` (`4` runs novos) | Prova que o fechamento do *gap* misto (`+0,021 → ~0`) e a vitória sobre a linha reta / embaralhado não são efeito de 1 seed. |
+| 2 | **Segundo ponto de escala (`50M` ou `100M`)** | `1` seed controlada (`D` vs. `D2 + E2` + `Llama` denso) em **`50M`** (`~3h`) ou **`100M`** (`~8–10h`) | `~3–10h` | Mostra que o ganho adaptativo misto se transfere além da escala exploratória de `22M`. |
+| 3 | **Benchmark real de latência de parede (`ms/token`)** | Geração incremental token a token com KV-cache real (`k=1`, `k=2` fixo vs. `E2` com *early exit* real em vários `λ`) | `~10 min` | Prova (ou delimita honestamente) o *speedup* real em GPU e o *overhead* de roteamento/MLP. |
+| 4 | **Fase 2C — Raciocínio sintético controlado + OOD** | Gerador Python determinístico (grafos/*multi-hop*, adição com *carry*, expressões aninhadas): treino *in-distribution* + teste OOD em `k=4, 6, 8` | `~30 min` | Isola "raciocínio multi-passo" de "memória de fatos/biblioteca" e testa se `k` alocado acompanha a complexidade real. |
+| 5 | **Controle iso-FLOPs (além de iso-tokens)** | Comparar `D2 + E2` (`k̄ ≈ 1,5`) contra `Llama` denso com o **mesmo orçamento total de FLOPs** de treino | `~1–2h` | Elimina o viés de comparar modelos que viram mesmos tokens mas gastaram FLOPs distintos. |
+
+### 7.2 Regras de Higiene Científica (Nunca Repetir Erros da Auditoria!)
+1. **Separar `exploratory/` e `confirmatory/` em JSONs distintos** (nunca misturar seed usada para escolher hiperparâmetro na média confirmatória sem declarar).
+2. **Declarar explicitamente o corpus completo e exato** (`GigaVerbo v2 edu_high` shards `00000–00002` + `6` shards de Wikipedia pt `20231101`, validação disjunta `edu_high 00004`, BPE `16.384` treinado no shard `00000`), arquitetura, hiperparâmetros e versão exata do PyTorch/CUDA.
+3. **Reportar ICs 95%, teste t pareado + teste exato de sinais + nota de multiplicidade (Holm)** e gerar tabelas/figuras **automaticamente** a partir de um único script de análise (sem copiar números à mão!).
+4. **Calibrar afirmações causais:** distinguir correlação pós-treino de intervenção causal retreinada, distinguir `val_loss` de calibração formal (ECE/Brier) e substituir qualquer slogan tipo "zero VRAM" por descrição exata de estado persistente vs. tensores temporários.
+5. **Se virar repositório/artigo independente:** 100% em inglês, com executores autocontidos (ou commit fixado) e compilação limpa do PDF verificada.
+
+---
+
+## 8. Como Reproduzir
 
 ```bash
+# Fase 2B — Runner completo das 5 ablações causais de D2 + E2 + auditoria automática
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
+  .venv/bin/python -u experiments/routed_loop/run_phase2b.py
 # Variante B (1 adaptador condicionado, k=2, Muon + FP8)
 TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
   .venv/bin/python -u experiments/routed_loop/run.py --variant B --fp8 --optimizer muon
