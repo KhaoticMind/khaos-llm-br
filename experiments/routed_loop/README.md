@@ -177,13 +177,28 @@ A combinação específica de: (1) adaptadores SwiGLU roteados continuamente na 
 
 ## 6. Roadmap da Fase 2 (Antes de Escalar para `100M`)
 
-### Fase 2A — Prioridade nº 1: Resolver a Profundidade Adaptativa Mista (**Variante D2**)
-Antes de investir 10–30h em todas as ablações, testar cirurgicamente (~`75 min` na RTX 5060 Ti) a receita arquitetural desenhada para **fechar o *gap* de `+0,021 nat`**:
-1. **Volta 1 universal:** sinal fixo na 1ª volta (independente do `k` futuro), eliminando a quebra de trajetória ao decidir após a volta 1;
-2. **Treino com profundidades mistas *por token* na mesma sequência** (ex.: cada token sorteia `k_i ∈ {1, 2, 3, 4}` dentro do mesmo batch causal!);
-3. **`--share-kv` desde o treino** (*First-Loop KV Sharing* `1×` fixo, natural quando a 1ª volta é universal!);
-4. **Normalização / adaptador de saída condicionado na profundidade final `k_i`** antes da Coda (para eliminar o erro de `+0,0079 nat` ao misturar estados de profundidades diferentes na Coda).
-- **Critério de sucesso objetivo:** na **execução mista real (`audit.py`)**, a Variante E sobre **D2** precisa **vencer a referência linear por sequência** (com IC 95% negativo!) — não apenas offline!
+### Fase 2A — ✅ CONCLUÍDA: Resolução do *Gap* Misto (**Variante `D2` + `E2`**)!
+
+Implementamos e treinamos a **`Variante D2`** (`22,67M` params, `6.700` steps, `81,8 min` a `90,2k tok/s`, `8,06 GiB` VRAM, mesmo `LR = 1e-3` de `D`) combinando as 4 mudanças cirúrgicas:
+1. **1ª volta universal (`step_feat = [0, 0, 0]`):** elimina a quebra de trajetória ao decidir após a volta 1;
+2. **Treino com profundidades mistas *por token*** (`65%` Dirichlet misto `k_i ∈ {1..k_max}` + `35%` uniforme);
+3. **`--share-kv` desde o treino** (*First-Loop KV Sharing* `1×` fixo — isola tokens parados dos ativos dentro do miolo!);
+4. **`DepthOutputNorm` (`+25,8k` params, init identidade `γ=0, β=0`)** antes da Coda.
+
+#### Resultado Principal (`audit.py --variant D2`, bootstrap pareado `10.000×`, `327.680` tokens/split):
+
+| Métrica (amostra **Nova / inédita**) | **`D + E` (Fase 1)** | **`D2 + E2` (Fase 2A)** | Impacto |
+| :--- | :---: | :---: | :--- |
+| **`k = 1` / `k = 2` / `k = 8`** *(BF16 puro)* | `3,3273 / 3,2957 / 3,3968` | **`3,3105 / 3,2831 / 3,3639`** | **`−0,017 / −0,013 / −0,033` nat** com `1×` KV-Cache! |
+| **Correlação `corr(ΔL̂₂, ΔL₂)` (`Plug B`)** | `+0,0521` | **`+0,0763`** | **`+46%` mais previsível** após 1ª volta universal |
+| **Especialização do Router (`max_prob` / `H`)** | `58,83%` / `0,9917` | **`64,07%` / `0,8836`** | Ablação uniforme piora **`+0,0370` nat** em `k=2`! |
+| **`Mixed − Offline` (`λ = 0,03`, `k̄ = 1,27`)** | **`+0,02113` nat** `[+0,02024; +0,02204]` ❌ | **`+0,00023` nat** `[+0,00007; +0,00039]` ✅ | ***Gap* reduzido em `98,9%`!** *(Na Orig.: `−0,00006` nat!)* |
+| **`Mixed − Offline` (`λ = 0,02`, `k̄ = 1,52`)** | — | **`+0,00005` nat** ✅ | ***Gap* praticamente ZERO (`99,8%` eliminado)!** |
+| **`Mixed − Linear Ref` (`λ = 0,03`, `k̄ = 1,27`)** | `+0,01702` nat ❌ *(perdia)* | **`−0,00388` nat** `[−0,00444; −0,00333]` 🏆 | **Vence a linha reta na execução mista real!** *(Orig.: `−0,00483`)* |
+| **`Mixed − Linear Ref` (`λ = 0,02`, `k̄ = 1,52`)** | — | **`−0,00347` nat** `[−0,00402; −0,00295]` 🏆 | **Vence a linha reta em múltiplos orçamentos `λ`!** |
+| **`Mixed − Shuffled` (`λ = 0,03` / `0,02`)** | `−0,00075` / `−0,00328` | **`−0,00395`** / **`−0,00409`** `[−0,00481; −0,00340]` 🏆 | **Prova causal:** ganho vem de escolher os tokens certos! |
+
+> **Veredito da Fase 2A:** Critério de sucesso **atingido com folga em ambas as amostras de validação** (`orig` e `fresh`) e em ambos os orçamentos (`λ = 0,03` e `λ = 0,02`), com ICs 95% fortemente negativos e zero sobreposição com zero! Dados completos em [`../routed_loop_E2_depth_predictor/audit_summary.json`](../routed_loop_E2_depth_predictor/audit_summary.json). *(Nota bônus: em `D2`, fixar `k/4 = 0,5` em `k=8` alterou a loss em apenas `+0,0013` nat vs. `+0,442` nat em `D`, mostrando que `share_kv` + `DepthNorm` estabilizou intrinsecamente a trajetória recorrente.)*
 
 ### Fase 2B — Isolar Causalmente os Componentes (`F0 → F7`, `22M`)
 Desacoplar as mudanças que estavam misturadas entre `B`, `C` e `D`:
@@ -219,6 +234,18 @@ TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
 .venv/bin/python -u experiments/routed_loop/train_depth_predictor.py \
   --ckpt checkpoints/experiments/routed_loop_D_varK_x0_muon_fp8/best.pt
 
-# Auditoria Independente (Paridade BF16, Simulação Mista + Bootstrap IC 95%, Intervenções em s_t e Router)
+# Variante D2 (Fase 2A: 1ª volta universal + treino misto + --share-kv + DepthNorm)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
+  .venv/bin/python -u experiments/routed_loop/run.py --variant D2 --fp8 --optimizer muon
+
+# Variante E2 + Auditoria Mista Real sobre D2
+.venv/bin/python -u experiments/routed_loop/train_depth_predictor.py --variant D2 \
+  --ckpt checkpoints/experiments/routed_loop_D2_mixed_univ1_dnorm_sharekv_muon_fp8/best.pt \
+  --out-dir experiments/routed_loop_E2_depth_predictor \
+  --ckpt-out checkpoints/experiments/routed_loop_E2_depth_predictor/mlps.pt
+.venv/bin/python -u experiments/routed_loop/audit.py --variant D2
+
+# Auditoria Independente da Fase 1 (D + E)
 .venv/bin/python -u experiments/routed_loop/audit.py
 ```

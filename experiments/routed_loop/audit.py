@@ -153,7 +153,12 @@ def _eval_batch(
         if run_interventions:
             entry = model_d.loop_entry
             assert entry.router is not None
-            _, p1 = entry(pre_h, x0, torch.tensor([1.0, 1.0, 0.25], device=device))
+            first_feat = (
+                torch.zeros(3, device=device)
+                if model_d.universal_first_loop
+                else torch.tensor([1.0, 1.0, 0.25], device=device)
+            )
+            _, p1 = entry(pre_h, x0, first_feat)
             assert p1 is not None
             p1_f = p1.float()
             out["router_max_prob"] = p1_f.amax(dim=-1)
@@ -188,7 +193,7 @@ def _eval_batch(
                 def _replace(feat: torch.Tensor, dtype: torch.dtype, idxs=mask_idx):
                     f = feat.clone()
                     for idx in idxs:
-                        f[idx] = 0.5
+                        f[..., idx] = 0.5
                     return orig_proj(f, dtype)
 
                 entry._project_step = _replace  # type: ignore[method-assign]
@@ -202,9 +207,14 @@ def _eval_batch(
         p = f"lam{lam_milli}_"
         out[p + "mean_k"] = k_choice.float()
         out[p + "offline"] = losses_14.gather(-1, (k_choice - 1).unsqueeze(-1)).squeeze(-1)
-        out[p + "mixed"] = simulate_mixed_depth(model_d, first, y, k_choice)
         perm = k_choice.flatten()[torch.randperm(k_choice.numel(), device=device)].view_as(k_choice)
-        out[p + "shuffled"] = simulate_mixed_depth(model_d, first, y, perm)
+        if model_d.universal_first_loop:
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16, cache_enabled=False):
+                out[p + "mixed"] = _token_nll(model_d(ids, k_per_token=k_choice)[0], y)
+                out[p + "shuffled"] = _token_nll(model_d(ids, k_per_token=perm)[0], y)
+        else:
+            out[p + "mixed"] = simulate_mixed_depth(model_d, first, y, k_choice)
+            out[p + "shuffled"] = simulate_mixed_depth(model_d, first, y, perm)
         out[p + "linear_ref"] = losses_14[..., 0] + (k_choice.float().mean() - 1.0) * (
             losses_14[..., 1] - losses_14[..., 0]
         )
@@ -216,19 +226,51 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Auditoria BF16 + simulação mista routed_loop.")
     parser.add_argument("--ckpt-root", type=Path, default=Path("checkpoints/experiments"))
     parser.add_argument(
+        "--variant",
+        type=str,
+        default="D",
+        choices=["D", "D2"],
+        help="D = auditoria Fase 1; D2 = Fase 2A (volta 1 universal + mista + DepthNorm).",
+    )
+    parser.add_argument("--model-ckpt", type=Path, default=None)
+    parser.add_argument("--mlp-ckpt", type=Path, default=None)
+    parser.add_argument(
         "--out",
         type=Path,
-        default=Path("experiments/routed_loop_E_depth_predictor/audit_summary.json"),
+        default=None,
     )
     parser.add_argument("--device", type=str, default="cuda")
     args = parser.parse_args()
 
     torch.manual_seed(2026)
     root = args.ckpt_root
+    is_d2 = args.variant == "D2"
+    model_ckpt = args.model_ckpt or (
+        root / "routed_loop_D2_mixed_univ1_dnorm_sharekv_muon_fp8/best.pt"
+        if is_d2
+        else root / "routed_loop_D_varK_x0_muon_fp8/best.pt"
+    )
+    mlp_ckpt = args.mlp_ckpt or (
+        root / "routed_loop_E2_depth_predictor/mlps.pt"
+        if is_d2
+        else root / "routed_loop_E_depth_predictor/mlps.pt"
+    )
+    out_path = args.out or (
+        Path("experiments/routed_loop_E2_depth_predictor/audit_summary.json")
+        if is_d2
+        else Path("experiments/routed_loop_E_depth_predictor/audit_summary.json")
+    )
+
     model_d = _load_bf16(
-        root / "routed_loop_D_varK_x0_muon_fp8/best.pt",
+        model_ckpt,
         RoutedLoopLlamaForCausalLM(
-            LAB_MODEL_CFG, num_adapters=4, adapter_dim=128, use_x0_inject=True
+            LAB_MODEL_CFG,
+            num_adapters=4,
+            adapter_dim=128,
+            use_x0_inject=True,
+            share_kv=is_d2,
+            universal_first_loop=is_d2,
+            use_depth_norm=is_d2,
         ),
         args.device,
     )
@@ -252,9 +294,7 @@ def main() -> None:
         ),
     }
 
-    mlp_weights = torch.load(
-        root / "routed_loop_E_depth_predictor/mlps.pt", map_location="cpu", weights_only=True
-    )
+    mlp_weights = torch.load(mlp_ckpt, map_location="cpu", weights_only=True)
     head = DepthPredictorMLP(out_dim=3)
     head.load_state_dict(mlp_weights["plugB_gain_reg"])
     head.eval().to(args.device)
@@ -307,9 +347,9 @@ def main() -> None:
         print(f"=== Split: {split} ===")
         print(json.dumps(report[split], indent=2))
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Salvo em: {args.out}")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Salvo em: {out_path}")
 
 
 if __name__ == "__main__":

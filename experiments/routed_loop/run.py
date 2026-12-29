@@ -118,9 +118,41 @@ class LoopEntryModule(nn.Module):
 
     @torch.compiler.disable
     def _project_step(self, step_feat: torch.Tensor, target_dtype: torch.dtype) -> torch.Tensor:
-        """Projeta `(1, 3) -> (1, 1, D)` fora da fusão Inductor (evita bug de redução com FP8)."""
+        """Projeta `(3,)` ou `(B, T, 3)` fora da fusão Inductor (evita bug de redução com FP8)."""
         w_dtype = self.step_proj[0].weight.dtype
-        return self.step_proj(step_feat.view(1, 3).to(dtype=w_dtype)).to(target_dtype).unsqueeze(1)
+        if step_feat.ndim == 1:
+            return (
+                self.step_proj(step_feat.view(1, 3).to(dtype=w_dtype)).to(target_dtype).unsqueeze(1)
+            )
+        return self.step_proj(step_feat.to(dtype=w_dtype)).to(target_dtype)
+
+
+class DepthOutputNorm(nn.Module):
+    """Alinha escala e distribuição de estados de profundidades mistas `k_i` antes da Coda."""
+
+    def __init__(self, hidden_size: int, eps: float = 1e-5) -> None:
+        super().__init__()
+        self.norm = RMSNorm(hidden_size, eps=eps)
+        self.proj = nn.Sequential(
+            nn.Linear(2, 32, bias=True),
+            nn.SiLU(),
+            nn.Linear(32, 2 * hidden_size, bias=True),
+        )
+
+    @torch.compiler.disable
+    def _depth_params(
+        self, k_per_token: torch.Tensor, target_dtype: torch.dtype
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        kf = k_per_token.float()
+        feat = torch.stack([1.0 / kf, kf / 4.0], dim=-1)  # (B, T, 2)
+        w_dtype = self.proj[0].weight.dtype
+        out = self.proj(feat.to(dtype=w_dtype)).to(target_dtype)
+        gamma, beta = out.chunk(2, dim=-1)
+        return gamma, beta
+
+    def forward(self, x: torch.Tensor, k_per_token: torch.Tensor) -> torch.Tensor:
+        gamma, beta = self._depth_params(k_per_token, x.dtype)
+        return x + self.norm(x) * gamma + beta
 
 
 class KVShareAttention(nn.Module):
@@ -207,6 +239,9 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         aux_balance_weight: float = 0.01,
         num_prelude: int = 2,
         num_coda: int = 2,
+        universal_first_loop: bool = False,
+        mixed_depth_train: bool = False,
+        use_depth_norm: bool = False,
     ) -> None:
         super().__init__()
         num_recurrent = config.num_hidden_layers - num_prelude - num_coda
@@ -218,6 +253,9 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         self.eval_loops = eval_loops
         self.share_kv = share_kv
         self.aux_balance_weight = aux_balance_weight
+        self.universal_first_loop = universal_first_loop
+        self.mixed_depth_train = mixed_depth_train
+        self.use_depth_norm = use_depth_norm
         self._rng = random.Random(LAB_SEED)
 
         self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size)
@@ -231,6 +269,11 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         )
         self.recurrent = nn.ModuleList(
             [SharedRecurrentBlock(config) for _ in range(num_recurrent)]
+        )
+        self.depth_norm = (
+            DepthOutputNorm(config.hidden_size, eps=config.rms_norm_eps)
+            if use_depth_norm
+            else None
         )
         self.coda = nn.ModuleList([LlamaBlock(config) for _ in range(num_coda)])
         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
@@ -248,6 +291,10 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         # Inicializa projeção de saída dos adaptadores perto de zero (partida suave)
         for adapter in self.loop_entry.adapters:
             nn.init.normal_(adapter.down_proj.weight, mean=0.0, std=0.005)
+        # Inicializa DepthOutputNorm como identidade exata (gamma=0, beta=0)
+        if self.depth_norm is not None:
+            nn.init.zeros_(self.depth_norm.proj[2].weight)
+            nn.init.zeros_(self.depth_norm.proj[2].bias)
         if config.tie_word_embeddings:
             self.lm_head.weight = self.embed_tokens.weight
 
@@ -268,15 +315,40 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
             return self._rng.choice(self.train_loops)
         return self.eval_loops if not self.training else self.train_loops[0]
 
+    @torch.compiler.disable
+    def _sample_mixed_k(
+        self, bsz: int, seq_len: int, device: torch.device
+    ) -> tuple[int, torch.Tensor]:
+        """Sorteia profundidade uniforme (35%) ou mista por token com pesos Dirichlet (65%)."""
+        if self._rng.random() < 0.35:
+            k = self._rng.choice(self.train_loops)
+            return k, torch.full((bsz, seq_len), k, dtype=torch.long, device=device)
+
+        mixed_choices = [k for k in self.train_loops if k >= 2]
+        k_max = self._rng.choice(mixed_choices) if mixed_choices else self.train_loops[-1]
+        # Pesos Dirichlet(1,...,1) cobrem todo o espectro de histogramas que a Variante E produz
+        raw = [-math.log(max(1e-6, self._rng.random())) for _ in range(k_max)]
+        total = sum(raw)
+        probs = torch.tensor([w / total for w in raw], dtype=torch.float32)
+        g = torch.Generator().manual_seed(self._rng.randrange(1 << 31))
+        k_tok = (
+            torch.multinomial(probs, bsz * seq_len, replacement=True, generator=g).view(
+                bsz, seq_len
+            )
+            + 1
+        )
+        return k_max, k_tok.to(device=device, non_blocking=True)
+
     def forward(
         self,
         input_ids: torch.Tensor,
         targets: torch.Tensor | None = None,
         *,
         num_loops: int | None = None,
+        k_per_token: torch.Tensor | None = None,
         return_router_stats: bool = False,
     ):
-        _, seq_len = input_ids.shape
+        bsz, seq_len = input_ids.shape
         x0 = self.embed_tokens(input_ids)
         x = x0
         cos = self.rope_cos[:seq_len]
@@ -285,24 +357,54 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         for layer in self.prelude:
             x = layer(x, cos, sin)
 
-        k = self._choose_loops(num_loops)
+        k_tensor: torch.Tensor | None = None
+        if k_per_token is not None:
+            k_tensor = k_per_token
+            k_max = int(k_per_token.max().item())
+        elif num_loops is not None:
+            k_max = num_loops
+            if self.universal_first_loop or self.use_depth_norm:
+                k_tensor = torch.full((bsz, seq_len), k_max, dtype=torch.long, device=x.device)
+        elif self.mixed_depth_train and self.training:
+            k_max, k_tensor = self._sample_mixed_k(bsz, seq_len, x.device)
+        else:
+            k_max = self._choose_loops(None)
+            if self.universal_first_loop or self.use_depth_norm:
+                k_tensor = torch.full((bsz, seq_len), k_max, dtype=torch.long, device=x.device)
+
         kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(self.recurrent)
         balance_losses: list[torch.Tensor] = []
         router_means: list[list[float]] = []
         router_entropies: list[float] = []
         router_max_probs: list[float] = []
 
-        for loop_idx in range(k):
+        for loop_idx in range(k_max):
             t = loop_idx + 1
-            step_feat = torch.tensor(
-                [t / k, 1.0 / k, k / 4.0], device=x.device, dtype=torch.float32
-            )
-            x, probs = self.loop_entry(x, x0, step_feat)
+            if self.universal_first_loop:
+                if loop_idx == 0:
+                    step_feat = torch.zeros(3, device=x.device, dtype=torch.float32)
+                else:
+                    assert k_tensor is not None
+                    kf = k_tensor.float().clamp(min=float(t))
+                    step_feat = torch.stack([float(t) / kf, 1.0 / kf, kf / 4.0], dim=-1)
+            else:
+                step_feat = torch.tensor(
+                    [t / k_max, 1.0 / k_max, k_max / 4.0], device=x.device, dtype=torch.float32
+                )
+
+            x_prev = x
+            x_cand, probs = self.loop_entry(x_prev, x0, step_feat)
+            active = (k_tensor >= t) if (k_tensor is not None and loop_idx > 0) else None
+
             if probs is not None:
                 p_f32 = probs.float()
-                mean_p = p_f32.mean(dim=(0, 1))  # (num_adapters,)
+                if active is not None:
+                    act_f = active.float().unsqueeze(-1)
+                    denom = act_f.sum().clamp(min=1.0)
+                    mean_p = (p_f32 * act_f).sum(dim=(0, 1)) / denom
+                else:
+                    mean_p = p_f32.mean(dim=(0, 1))
                 if self.training and self.aux_balance_weight > 0.0:
-                    # Penaliza desbalanceamento (mínimo em distribuição uniforme 1/M)
                     uniform = 1.0 / mean_p.numel()
                     balance_losses.append(((mean_p - uniform) ** 2).sum() * mean_p.numel())
                 if return_router_stats:
@@ -314,9 +416,18 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
 
             for b_idx, layer in enumerate(self.recurrent):
                 cached = kv_caches[b_idx] if (self.share_kv and loop_idx > 0) else None
-                x, kv_out = layer(x, cos, sin, cached_kv=cached)
+                x_cand, kv_out = layer(x_cand, cos, sin, cached_kv=cached)
                 if self.share_kv and loop_idx == 0:
                     kv_caches[b_idx] = kv_out
+
+            if active is not None:
+                x = torch.where(active.unsqueeze(-1), x_cand, x_prev)
+            else:
+                x = x_cand
+
+        if self.depth_norm is not None:
+            assert k_tensor is not None
+            x = self.depth_norm(x, k_tensor)
 
         for layer in self.coda:
             x = layer(x, cos, sin)
@@ -369,7 +480,7 @@ def apply_fp8_safe(model: nn.Module) -> None:
     convert_to_float8_training(
         model,
         module_filter_fn=lambda m, fqn: (
-            not any(skip in fqn for skip in ("lm_head", "step_proj", "router"))
+            not any(skip in fqn for skip in ("lm_head", "step_proj", "router", "depth_norm"))
             and isinstance(m, nn.Linear)
             and m.in_features % 16 == 0
             and m.out_features % 16 == 0
@@ -431,8 +542,12 @@ def main() -> None:
         "--variant",
         type=str,
         default="B",
-        choices=["B", "C", "D"],
-        help="B = 1 adaptador (k=2); C = 4 adaptadores + router (k=2); D = C + k∈{1..4} + x0.",
+        choices=["B", "C", "D", "D2"],
+        help=(
+            "B = 1 adaptador (k=2); C = 4 adaptadores + router (k=2); "
+            "D = C + k∈{1..4} + x0; "
+            "D2 = D + volta 1 universal + treino misto + share-kv + DepthNorm."
+        ),
     )
     parser.add_argument(
         "--optimizer",
@@ -452,6 +567,11 @@ def main() -> None:
     parser.add_argument("--no-compile", action="store_true")
     args = parser.parse_args()
 
+    universal_first = False
+    mixed_depth = False
+    use_depth_norm = False
+    share_kv = args.share_kv
+
     if args.variant == "B":
         num_adapters, adapter_dim = 1, 256
         train_loops, eval_loops, use_x0 = (2,), 2, False
@@ -460,10 +580,16 @@ def main() -> None:
         num_adapters, adapter_dim = 4, 128
         train_loops, eval_loops, use_x0 = (2,), 2, False
         base_tag = "routed_loop_C_router4_k2"
-    else:
+    elif args.variant == "D":
         num_adapters, adapter_dim = 4, 128
         train_loops, eval_loops, use_x0 = (1, 2, 3, 4), 2, True
         base_tag = "routed_loop_D_varK_x0"
+    else:
+        num_adapters, adapter_dim = 4, 128
+        train_loops, eval_loops, use_x0 = (1, 2, 3, 4), 2, True
+        universal_first, mixed_depth, use_depth_norm = True, True, True
+        share_kv = True
+        base_tag = "routed_loop_D2_mixed_univ1_dnorm"
 
     # Fixa seeds ANTES da inicialização do modelo para 100% de reprodutibilidade dos pesos
     seed_everything(LAB_SEED)
@@ -474,7 +600,10 @@ def main() -> None:
         train_loops=train_loops,
         eval_loops=eval_loops,
         use_x0_inject=use_x0,
-        share_kv=args.share_kv,
+        share_kv=share_kv,
+        universal_first_loop=universal_first,
+        mixed_depth_train=mixed_depth,
+        use_depth_norm=use_depth_norm,
     )
 
     opt_tag = args.optimizer
@@ -482,7 +611,7 @@ def main() -> None:
         opt_tag = f"muon_gate_g{int(round(args.gate_max * 100)):02d}"
 
     parts = [base_tag]
-    if args.share_kv:
+    if share_kv:
         parts.append("sharekv")
     parts.append(opt_tag)
     if args.fp8:
@@ -490,8 +619,7 @@ def main() -> None:
         parts.append("fp8")
     exp_name = "_".join(parts)
 
-    # Em B/C (`k=2` fixo) compila 1 grafo; em D (`k∈{1,2,3,4}`) compila 4 grafos (1 por k)
-    # economizando ~35% de VRAM (evita OOM em k=4) e quase dobrando a velocidade!
+    # Em B/C (`k=2` fixo) compila 1 grafo; em D/D2 (`k_max∈{1,2,3,4}`) compila 4 grafos
     use_compile = not args.no_compile
 
     summary = run_lab_experiment(
@@ -504,8 +632,9 @@ def main() -> None:
         max_steps=args.max_steps,
         notes=(
             f"RoutedLoop variante {args.variant} (adapters={num_adapters}×{adapter_dim}, "
-            f"train_k={train_loops}, x0={use_x0}, share_kv={args.share_kv}, "
-            f"step_feat=(t/k,1/k,k/4), {opt_tag}, {'FP8' if args.fp8 else 'bf16'})."
+            f"train_k={train_loops}, x0={use_x0}, share_kv={share_kv}, "
+            f"universal_first={universal_first}, mixed_depth={mixed_depth}, "
+            f"depth_norm={use_depth_norm}, {opt_tag}, {'FP8' if args.fp8 else 'bf16'})."
         ),
     )
 
@@ -519,7 +648,10 @@ def main() -> None:
         train_loops=train_loops,
         eval_loops=eval_loops,
         use_x0_inject=use_x0,
-        share_kv=args.share_kv,
+        share_kv=share_kv,
+        universal_first_loop=universal_first,
+        mixed_depth_train=False,
+        use_depth_norm=use_depth_norm,
     ).to(args.device)
     ckpt_data = torch.load(best_ckpt, map_location=args.device, weights_only=True)
     eval_model.load_state_dict(ckpt_data["model_state_dict"])

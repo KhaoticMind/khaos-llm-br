@@ -94,40 +94,76 @@ def extract_oracle_batch(
         loss_list: list[torch.Tensor] = []
         ent_list: list[torch.Tensor] = []
 
-        for k in ks:
-            x = h_pre
-            kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(
-                model.recurrent
-            )
-            for loop_idx in range(k):
-                t = loop_idx + 1
-                step_feat = torch.tensor(
-                    [t / k, 1.0 / k, k / 4.0], device=x.device, dtype=torch.float32
+        if model.universal_first_loop:
+            # Em D2 a 1ª volta é universal: computa h_plug_b e kv_caches UMA única vez!
+            x1, _ = model.loop_entry(h_pre, x0, torch.zeros(3, device=h_pre.device))
+            kv_univ: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(model.recurrent)
+            for b_idx, layer in enumerate(model.recurrent):
+                x1, kv_out = layer(x1, cos, sin, cached_kv=None)
+                if model.share_kv:
+                    kv_univ[b_idx] = kv_out
+            h_plug_b = x1.float().detach()
+
+            for k in ks:
+                x = x1
+                k_tensor = torch.full((bsz, seq_len), k, dtype=torch.long, device=x.device)
+                for loop_idx in range(1, k):
+                    t = loop_idx + 1
+                    kf = k_tensor.float()
+                    step_feat = torch.stack([float(t) / kf, 1.0 / kf, kf / 4.0], dim=-1)
+                    x, _ = model.loop_entry(x, x0, step_feat)
+                    for b_idx, layer in enumerate(model.recurrent):
+                        cached = kv_univ[b_idx] if model.share_kv else None
+                        x, _ = layer(x, cos, sin, cached_kv=cached)
+                if model.depth_norm is not None:
+                    x = model.depth_norm(x, k_tensor)
+                for layer in model.coda:
+                    x = layer(x, cos, sin)
+                logits = model.lm_head(model.norm(x)).float()
+                tok_loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    targets.reshape(-1),
+                    reduction="none",
+                ).view(bsz, seq_len)
+                log_probs = F.log_softmax(logits, dim=-1)
+                ent = -(log_probs.exp() * log_probs).sum(dim=-1)
+                loss_list.append(tok_loss)
+                ent_list.append(ent)
+        else:
+            for k in ks:
+                x = h_pre
+                kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(
+                    model.recurrent
                 )
-                x, _ = model.loop_entry(x, x0, step_feat)
-                for b_idx, layer in enumerate(model.recurrent):
-                    cached = kv_caches[b_idx] if (model.share_kv and loop_idx > 0) else None
-                    x, kv_out = layer(x, cos, sin, cached_kv=cached)
-                    if model.share_kv and loop_idx == 0:
-                        kv_caches[b_idx] = kv_out
-                if k == 1 and loop_idx == 0:
-                    h_plug_b = x.float().detach()
+                for loop_idx in range(k):
+                    t = loop_idx + 1
+                    step_feat = torch.tensor(
+                        [t / k, 1.0 / k, k / 4.0], device=x.device, dtype=torch.float32
+                    )
+                    x, _ = model.loop_entry(x, x0, step_feat)
+                    for b_idx, layer in enumerate(model.recurrent):
+                        cached = kv_caches[b_idx] if (model.share_kv and loop_idx > 0) else None
+                        x, kv_out = layer(x, cos, sin, cached_kv=cached)
+                        if model.share_kv and loop_idx == 0:
+                            kv_caches[b_idx] = kv_out
+                    if k == 1 and loop_idx == 0:
+                        h_plug_b = x.float().detach()
 
-            for layer in model.coda:
-                x = layer(x, cos, sin)
-            logits = model.lm_head(model.norm(x)).float()
+                for layer in model.coda:
+                    x = layer(x, cos, sin)
+                logits = model.lm_head(model.norm(x)).float()
 
-            tok_loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
-                targets.reshape(-1),
-                reduction="none",
-            ).view(bsz, seq_len)
+                tok_loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    targets.reshape(-1),
+                    reduction="none",
+                ).view(bsz, seq_len)
 
-            log_probs = F.log_softmax(logits, dim=-1)
-            ent = -(log_probs.exp() * log_probs).sum(dim=-1)
+                log_probs = F.log_softmax(logits, dim=-1)
+                ent = -(log_probs.exp() * log_probs).sum(dim=-1)
 
-            loss_list.append(tok_loss)
-            ent_list.append(ent)
+                loss_list.append(tok_loss)
+                ent_list.append(ent)
 
     assert h_plug_b is not None
     return h_plug_a, h_plug_b, torch.stack(loss_list, dim=-1), torch.stack(ent_list, dim=-1)
@@ -210,6 +246,13 @@ def main() -> None:
         default=Path("checkpoints/experiments/routed_loop_D_varK_x0_muon_fp8/best.pt"),
     )
     parser.add_argument("--share-kv", action="store_true")
+    parser.add_argument(
+        "--variant",
+        type=str,
+        default="D",
+        choices=["D", "D2"],
+        help="D = baseline Fase 1; D2 = 1ª volta universal + share-kv + DepthNorm.",
+    )
     parser.add_argument("--train-batches", type=int, default=400)
     parser.add_argument("--eval-batches", type=int, default=40)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -233,6 +276,7 @@ def main() -> None:
         torch.cuda.manual_seed(LAB_SEED)
 
     print(f"=== Variante E (Bayes-Optimal Gain Regressor + Class-Balanced) | {args.ckpt} ===")
+    is_d2 = args.variant == "D2"
     model = RoutedLoopLlamaForCausalLM(
         LAB_MODEL_CFG,
         num_adapters=4,
@@ -240,7 +284,9 @@ def main() -> None:
         train_loops=ks,
         eval_loops=2,
         use_x0_inject=True,
-        share_kv=args.share_kv,
+        share_kv=(True if is_d2 else args.share_kv),
+        universal_first_loop=is_d2,
+        use_depth_norm=is_d2,
     ).to(args.device)
     ckpt = torch.load(args.ckpt, map_location=args.device, weights_only=False)
     sd = ckpt.get("model_state_dict", ckpt.get("model", ckpt))
