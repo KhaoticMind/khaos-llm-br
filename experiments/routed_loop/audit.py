@@ -152,26 +152,26 @@ def _eval_batch(
 
         if run_interventions:
             entry = model_d.loop_entry
-            assert entry.router is not None
-            first_feat = (
-                torch.zeros(3, device=device)
-                if model_d.universal_first_loop
-                else torch.tensor([1.0, 1.0, 0.25], device=device)
-            )
-            _, p1 = entry(pre_h, x0, first_feat)
-            assert p1 is not None
-            p1_f = p1.float()
-            out["router_max_prob"] = p1_f.amax(dim=-1)
-            out["router_entropy"] = -(p1_f * p1_f.clamp_min(1e-8).log()).sum(dim=-1)
+            if entry.router is not None:
+                first_feat = (
+                    torch.zeros(3, device=device)
+                    if model_d.universal_first_loop
+                    else torch.tensor([1.0, 1.0, 0.25], device=device)
+                )
+                _, p1 = entry(pre_h, x0, first_feat)
+                assert p1 is not None
+                p1_f = p1.float()
+                out["router_max_prob"] = p1_f.amax(dim=-1)
+                out["router_entropy"] = -(p1_f * p1_f.clamp_min(1e-8).log()).sum(dim=-1)
 
-            # Ablação do Router -> uniforme 25%
-            w_bak, b_bak = entry.router.weight.clone(), entry.router.bias.clone()
-            entry.router.weight.zero_()
-            entry.router.bias.zero_()
-            for j in (2, 6, 8):
-                out[f"uniform_k{j}"] = _token_nll(model_d(ids, num_loops=j)[0], y)
-            entry.router.weight.copy_(w_bak)
-            entry.router.bias.copy_(b_bak)
+                # Ablação do Router -> uniforme 25%
+                w_bak, b_bak = entry.router.weight.clone(), entry.router.bias.clone()
+                entry.router.weight.zero_()
+                entry.router.bias.zero_()
+                for j in (2, 6, 8):
+                    out[f"uniform_k{j}"] = _token_nll(model_d(ids, num_loops=j)[0], y)
+                entry.router.weight.copy_(w_bak)
+                entry.router.bias.copy_(b_bak)
 
             # Ablação de x0 -> zero
             x0_bak = entry.x0_scale.clone()
@@ -232,6 +232,10 @@ def main() -> None:
         choices=["D", "D2"],
         help="D = auditoria Fase 1; D2 = Fase 2A (volta 1 universal + mista + DepthNorm).",
     )
+    parser.add_argument("--no-share-kv", action="store_true")
+    parser.add_argument("--no-depth-norm", action="store_true")
+    parser.add_argument("--num-adapters", type=int, default=4)
+    parser.add_argument("--adapter-dim", type=int, default=128)
     parser.add_argument("--model-ckpt", type=Path, default=None)
     parser.add_argument("--mlp-ckpt", type=Path, default=None)
     parser.add_argument(
@@ -265,12 +269,12 @@ def main() -> None:
         model_ckpt,
         RoutedLoopLlamaForCausalLM(
             LAB_MODEL_CFG,
-            num_adapters=4,
-            adapter_dim=128,
+            num_adapters=args.num_adapters,
+            adapter_dim=args.adapter_dim,
             use_x0_inject=True,
-            share_kv=is_d2,
+            share_kv=(not args.no_share_kv if is_d2 else False),
             universal_first_loop=is_d2,
-            use_depth_norm=is_d2,
+            use_depth_norm=(not args.no_depth_norm if is_d2 else False),
         ),
         args.device,
     )

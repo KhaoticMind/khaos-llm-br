@@ -246,6 +246,10 @@ def main() -> None:
         default=Path("checkpoints/experiments/routed_loop_D_varK_x0_muon_fp8/best.pt"),
     )
     parser.add_argument("--share-kv", action="store_true")
+    parser.add_argument("--no-share-kv", action="store_true")
+    parser.add_argument("--no-depth-norm", action="store_true")
+    parser.add_argument("--num-adapters", type=int, default=4)
+    parser.add_argument("--adapter-dim", type=int, default=128)
     parser.add_argument(
         "--variant",
         type=str,
@@ -279,14 +283,14 @@ def main() -> None:
     is_d2 = args.variant == "D2"
     model = RoutedLoopLlamaForCausalLM(
         LAB_MODEL_CFG,
-        num_adapters=4,
-        adapter_dim=128,
+        num_adapters=args.num_adapters,
+        adapter_dim=args.adapter_dim,
         train_loops=ks,
         eval_loops=2,
         use_x0_inject=True,
-        share_kv=(True if is_d2 else args.share_kv),
+        share_kv=(not args.no_share_kv if is_d2 else args.share_kv),
         universal_first_loop=is_d2,
-        use_depth_norm=is_d2,
+        use_depth_norm=(not args.no_depth_norm if is_d2 else False),
     ).to(args.device)
     ckpt = torch.load(args.ckpt, map_location=args.device, weights_only=False)
     sd = ckpt.get("model_state_dict", ckpt.get("model", ckpt))

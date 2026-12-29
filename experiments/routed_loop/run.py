@@ -373,6 +373,7 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
                 k_tensor = torch.full((bsz, seq_len), k_max, dtype=torch.long, device=x.device)
 
         kv_caches: list[tuple[torch.Tensor, torch.Tensor] | None] = [None] * len(self.recurrent)
+        last_layer_in: list[torch.Tensor | None] = [None] * len(self.recurrent)
         balance_losses: list[torch.Tensor] = []
         router_means: list[list[float]] = []
         router_entropies: list[float] = []
@@ -415,6 +416,12 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
                     router_max_probs.append(round(max_p, 4))
 
             for b_idx, layer in enumerate(self.recurrent):
+                if not self.share_kv and k_tensor is not None:
+                    if active is not None:
+                        prev_in = last_layer_in[b_idx]
+                        assert prev_in is not None
+                        x_cand = torch.where(active.unsqueeze(-1), x_cand, prev_in)
+                    last_layer_in[b_idx] = x_cand
                 cached = kv_caches[b_idx] if (self.share_kv and loop_idx > 0) else None
                 x_cand, kv_out = layer(x_cand, cos, sin, cached_kv=cached)
                 if self.share_kv and loop_idx == 0:
@@ -562,6 +569,13 @@ def main() -> None:
         action="store_true",
         help="Ativa First-Loop KV Sharing (1x KV-Cache fixo entre todas as voltas).",
     )
+    parser.add_argument("--no-share-kv", action="store_true", help="Desliga share-kv em D2.")
+    parser.add_argument("--no-depth-norm", action="store_true", help="Desliga DepthOutputNorm.")
+    parser.add_argument("--no-mixed-depth", action="store_true", help="Desliga treino misto.")
+    parser.add_argument("--num-adapters", type=int, default=None)
+    parser.add_argument("--adapter-dim", type=int, default=None)
+    parser.add_argument("--lr", type=float, default=None, help="Override do max_lr.")
+    parser.add_argument("--exp-name", type=str, default=None, help="Nome explícito do experimento.")
     parser.add_argument("--max-steps", type=int, default=LAB_MAX_STEPS)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--no-compile", action="store_true")
@@ -587,9 +601,16 @@ def main() -> None:
     else:
         num_adapters, adapter_dim = 4, 128
         train_loops, eval_loops, use_x0 = (1, 2, 3, 4), 2, True
-        universal_first, mixed_depth, use_depth_norm = True, True, True
-        share_kv = True
+        universal_first = True
+        mixed_depth = not args.no_mixed_depth
+        use_depth_norm = not args.no_depth_norm
+        share_kv = not args.no_share_kv
         base_tag = "routed_loop_D2_mixed_univ1_dnorm"
+
+    if args.num_adapters is not None:
+        num_adapters = args.num_adapters
+    if args.adapter_dim is not None:
+        adapter_dim = args.adapter_dim
 
     # Fixa seeds ANTES da inicialização do modelo para 100% de reprodutibilidade dos pesos
     seed_everything(LAB_SEED)
@@ -617,10 +638,13 @@ def main() -> None:
     if args.fp8:
         apply_fp8_safe(model)
         parts.append("fp8")
-    exp_name = "_".join(parts)
+    exp_name = args.exp_name or "_".join(parts)
 
     # Em B/C (`k=2` fixo) compila 1 grafo; em D/D2 (`k_max∈{1,2,3,4}`) compila 4 grafos
     use_compile = not args.no_compile
+    lr_kwargs = {}
+    if args.lr is not None:
+        lr_kwargs = {"max_lr": args.lr, "min_lr": args.lr * 0.1}
 
     summary = run_lab_experiment(
         name=exp_name,
@@ -630,11 +654,13 @@ def main() -> None:
         optimizer_type=args.optimizer,
         gate_max=args.gate_max,
         max_steps=args.max_steps,
+        **lr_kwargs,
         notes=(
             f"RoutedLoop variante {args.variant} (adapters={num_adapters}×{adapter_dim}, "
             f"train_k={train_loops}, x0={use_x0}, share_kv={share_kv}, "
             f"universal_first={universal_first}, mixed_depth={mixed_depth}, "
-            f"depth_norm={use_depth_norm}, {opt_tag}, {'FP8' if args.fp8 else 'bf16'})."
+            f"depth_norm={use_depth_norm}, lr={args.lr or 'default'}, "
+            f"{opt_tag}, {'FP8' if args.fp8 else 'bf16'})."
         ),
     )
 

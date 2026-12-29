@@ -200,13 +200,19 @@ Implementamos e treinamos a **`Variante D2`** (`22,67M` params, `6.700` steps, `
 
 > **Veredito da Fase 2A:** Critério de sucesso **atingido com folga em ambas as amostras de validação** (`orig` e `fresh`) e em ambos os orçamentos (`λ = 0,03` e `λ = 0,02`), com ICs 95% fortemente negativos e zero sobreposição com zero! Dados completos em [`../routed_loop_E2_depth_predictor/audit_summary.json`](../routed_loop_E2_depth_predictor/audit_summary.json). *(Nota bônus: em `D2`, fixar `k/4 = 0,5` em `k=8` alterou a loss em apenas `+0,0013` nat vs. `+0,442` nat em `D`, mostrando que `share_kv` + `DepthNorm` estabilizou intrinsecamente a trajetória recorrente.)*
 
-### Fase 2B — Isolar Causalmente os Componentes (`F0 → F7`, `22M`)
-Desacoplar as mudanças que estavam misturadas entre `B`, `C` e `D`:
-- **`F0`:** Loop compartilhado com `k` variável, sem adaptadores nem sinal;
-- **`F1`:** `F0` + reinjeção de `x0`;
-- **`F2` / `F3` / `F4` / `F5`:** `F1` + 1 adaptador condicionado em `[t/k]`, `[t/k, 1/k]`, `[t/k, k/4]` e `[t/k, 1/k, k/4]` (prova causal da descoberta de `k/4`!);
-- **`F6`:** `F5` + Router com 4 adaptadores **com mesma contagem de parâmetros** que `F5`;
-- **`F7`:** `F6` + `--share-kv`.
+### Fase 2B — 🟡 Em Execução: Ablação Causal *Leave-One-Out* de `D2` + `Muon LR = 6e-3` (`run_phase2b.py`)
+
+Para isolar **causalmente** qual ingrediente de `D2` fechou o *gap* de `+0,021 → +0,00023` nat, validar o Router em regime **iso-parâmetros** (`99,993%` de paridade) e testar o novo ótimo de `Muon` (`LR = 6e-3`), executamos 5 rodadas completas (`6.700` steps + `E2_*` + `audit.py` automático após cada run → `experiments/routed_loop/phase2b_summary.json`):
+
+| # | ID | Mudança exata vs. `D2` | Parâmetros | Pergunta causal |
+| :-: | :--- | :--- | :---: | :--- |
+| 1 | **`D2_no_dnorm`** | `--no-depth-norm` | `22,65M` | Quanto `DepthOutputNorm` contribui para alinhar a Coda e `k=1..8`? |
+| 2 | **`D2_no_mixed`** | `--no-mixed-depth` | `22,67M` | O treino misto por token é necessário ou `volta 1 univ + share-kv + DepthNorm` bastam? |
+| 3 | **`D2_no_sharekv`** | `--no-share-kv` | `22,67M` | `--share-kv` é indispensável para isolar tokens parados dos ativos? |
+| 4 | **`D2_single512`** | `1×512` (sem Router) | `22,67M` | **Teste iso-parâmetros:** 4 adaptadores roteados batem 1 adaptador único equivalente? |
+| 5 | **`D2_lr6e3`** | `--lr 6e-3` | `22,67M` | `D2` herda o salto de `−0,048` nat do `Muon LR=6e-3` e supera o `Llama 10L` (`3,1589`)? |
+
+*(Após a bateria `D2` leave-one-out, a escada `F0..F5` de ablação do sinal `[t/k, 1/k, k/4]` + `x0` complementará o estudo antes de escalar para `50M → 100M`.)*
 
 ### Fase 2C — Provar Raciocínio Real e Escala (`22M → 50M → 100M`)
 - **Tarefas sintéticas com profundidade conhecida:** adição com transporte (*carry*), composição de funções, busca em grafos (saltos = profundidade), recuperação encadeada (*multi-hop*) e expressões aritméticas aninhadas — verificando se `k` previsto acompanha a complexidade real fora da distribuição!
