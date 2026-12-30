@@ -83,10 +83,18 @@ Testar se limitar o teto do *Noise Gate* para `0,50` evita apagar direções sut
 6. **`mtp`** (*Multi-Token Prediction*: `t+1` e `t+2`, cabeça auxiliar descartável na exportação GGUF).
 7. **`attn_hybrid`** (`3:1` *Sliding Window* + *Full Attention* para contexto longo `2k–4k+`).
 
-### Bloco 2C — Exploração científica *(fora do GGUF padrão)*
-8. **`routed_loop` (Adaptadores roteáveis + `(t/k, 1/k, k/4)` + Preditor de Ganho Marginal):** Fase 1 (`A → B → C → D → E`) + **Auditoria Independente BF16 & Simulação Mista** concluídas em [`routed_loop/`](routed_loop/README.md) (`D`: elasticidade `10–40` camadas e especialização real do Router escondida na média; `E`: ganho offline `-0,0041` vs. linear, mas auditoria revelou *gap* de `+0,0211 nat` em execução mista real — principal foco da Fase 2!).
+### Bloco 2C — Exploração científica *(frentes de pesquisa para a `Khaos-v2`)*
+8. **`routed_loop` (`D2 + E2` — Adaptadores + Volta 1 Universal + Treino Misto + `--share-kv` + `DepthOutputNorm` + Preditor de Ganho Marginal):** Fases 2A, 2B (`5/5`), decisão `v2` e controles da auditoria (`16L_narrow`, `looped_k2`, `D2_k2fixed`, avaliação conjunta `ctx=256/768`) concluídos e auditados independentemente em [`routed_loop/`](routed_loop/README.md) — `D2_single512_k2fixed` recuperou `61,2%` do salto `10L → 16L` (`3,21902` em `fresh FP32`, `1,0×` KV) e `D2_single512 + E2 (λ=0,02)` confirmou ganho sobre `RAND` em ambos os contextos (`1,16×–1,24×` speedup real).
 9. **`depth_mhc` / Rascunho 2-Pistas Linear (sem `tanh`)** — pista principal `x` intacta + embedding de rascunho `m` (`384` dims) atualizado só com multiplicação + soma (estilo DeepSeek `mHC` / RNN linear moderna).
 10. **`v0_skip`** (*Value Residual*, estilo `modded-nanogpt`).
+11. **Memória Condicional & Tabelas Hash de N-gramas (`COUNT` + truques do `Engram`) — ✅ CONCLUÍDA & AUDITADA em [`count_memory/`](count_memory/README.md):**
+    - **Arquitetura vencedora (Fase 0 + Fase 1):** tabela hash offline multi-`n` (`n ∈ {1..4}`, chaves **brutas `raw`**, `top-16`, `2M` chaves = `≈ 162,4 MiB` RAM totais incluindo índice) + *Contextualized Gating* pós-`prelude` (`Engram`, `table_dropout=0,15`, 4-fold no treino, `+4,09%` de tempo / `−4,89%` de vazão e `+70 MiB` VRAM).
+    - **Resultados auditados em `fresh_clean_257` (`257` janelas sem sobreposição de 32-gramas, `FP32`, `seed=42`):**
+      - `count_10L_post_prelude` (`22,32M`, `1,0×` KV): **`3,21945`** (`−0,05529 [−0,0589; −0,0516]` vs `dense_10L`; **`−0,04616`** abaixo da melhor interpolação normalizada congelada no `dense_10L`, que deu `−0,00913`).
+      - **`count_D2_k2fixed`** (`22,97M`, `1,0×` KV): **`3,19495`** (`−0,03894` vs `D2_k2fixed`; **`−0,01197`** abaixo de `dense_16L` puro e **`−0,00533 [−0,0087; −0,0019]`** abaixo de `dense_16L + interpolação normalizada`; `CALAME-PT 2.076`: `PPL 25,22`, `BPB 0,9460`).
+      - `count_D2_elastic (k=2)`: **`3,20192`** (`−0,00501` vs `dense_16L` puro; empate com `dense_16L + interp`; `CALAME-PT`: `EM 40,37%`, `PPL 25,26`; `k=1` faz `3,21766`).
+      - **Cartucho `SciELO PT-BR` *training-free* (`200` artigos limpos + `76` validação, `EOS=1`, backoff por ordem idêntico):** a interpolação normalizada (`resid_to_lm`, `λ=0,15`) nos modelos congelados já rende `−0,077` a `−0,092` nat sem retreinar (`dense_16L + interp = 3,01150`); ainda assim, os modelos `COUNT` treinados superam sua própria base congelada interpolada em `−0,015` a `−0,023` nat (`count_D2_k2fixed = 3,01386`, empate com `dense_16L + interp`).
+      - **Próximos passos antes dos `100M`:** fechar `3` seeds pareadas (`FP8`/`TF32` alinhado), medir latência real de geração token a token (+ `COUNT + E2`), e corrigir fronteiras/separadores e limite de `16.384` IDs no motor C++.
 
 ### Bloco 2D — Fechamento do Mini-Lab `22M`
-10. **Super-Combo Campeão (`22M`)** — combinar apenas os vencedores provados para bater o recorde definitivo do laboratório e congelar a ficha técnica da **`Khaos-v2`**.
+12. **Super-Combo Campeão (`22M`)** — combinar apenas os vencedores provados para bater o recorde definitivo do laboratório e congelar a ficha técnica da **`Khaos-v2`**.

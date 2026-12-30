@@ -49,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import LAB_MODEL_CFG, LAB_TOKENIZER_PATH  # noqa: E402
 from looped.run import LoopedLlamaForCausalLM  # noqa: E402
 from routed_loop.run import RoutedLoopLlamaForCausalLM  # noqa: E402
+from routed_loop.run_dense16l import build_dense16l_cfg  # noqa: E402
 from routed_loop.train_depth_predictor import DepthPredictorMLP  # noqa: E402
 
 from llama_khaos.model import LlamaForCausalLM  # noqa: E402
@@ -724,6 +725,76 @@ def build_lab_specs(ckpt_root: Path) -> list[dict]:
             },
             "ks": [1, 2, 4],
         },
+        {
+            "id": "dense_10L_lr6e3",
+            "ckpt": ckpt_root / "dense_10L_muon_fp8_lr6e-03/best.pt",
+            "kind": "llama",
+            "ks": [None],
+        },
+        {
+            "id": "dense_16L_lr6e3",
+            "ckpt": ckpt_root / "dense_16L_muon_fp8_lr6e3/best.pt",
+            "kind": "llama16",
+            "ks": [None],
+        },
+        {
+            "id": "dense_16L_narrow_lr6e3",
+            "ckpt": ckpt_root / "dense_16L_narrow_muon_fp8_lr6e3/best.pt",
+            "kind": "llama16_narrow",
+            "ks": [None],
+        },
+        {
+            "id": "looped_k2_lr6e3",
+            "ckpt": ckpt_root / "looped_k2_muon_fp8_lr6e3/best.pt",
+            "kind": "looped",
+            "ks": [2],
+        },
+        {
+            "id": "D2_single512_k2fixed_lr6e3",
+            "ckpt": ckpt_root / "routed_loop_v2_single512_k2fixed_lr6e3/best.pt",
+            "kind": "routed",
+            "kwargs": {
+                "num_adapters": 1,
+                "adapter_dim": 512,
+                "train_loops": (2,),
+                "eval_loops": 2,
+                "use_x0_inject": True,
+                "share_kv": True,
+                "universal_first_loop": True,
+                "use_depth_norm": True,
+            },
+            "ks": [1, 2],
+        },
+        {
+            "id": "D2_single512_lr6e3",
+            "ckpt": ckpt_root / "routed_loop_v2_single512_lr6e3/best.pt",
+            "mlp": ckpt_root / "routed_loop_v2_single512_lr6e3_E/mlps.pt",
+            "kind": "routed",
+            "kwargs": {
+                "num_adapters": 1,
+                "adapter_dim": 512,
+                "use_x0_inject": True,
+                "share_kv": True,
+                "universal_first_loop": True,
+                "use_depth_norm": True,
+            },
+            "ks": [1, 2, 4],
+        },
+        {
+            "id": "D2_k12_lr6e3",
+            "ckpt": ckpt_root / "routed_loop_v2_k12_lr6e3/best.pt",
+            "mlp": ckpt_root / "routed_loop_v2_k12_lr6e3_E/mlps.pt",
+            "kind": "routed",
+            "kwargs": {
+                "num_adapters": 1,
+                "adapter_dim": 512,
+                "use_x0_inject": True,
+                "share_kv": True,
+                "universal_first_loop": True,
+                "use_depth_norm": True,
+            },
+            "ks": [1, 2, 4],
+        },
     ]
 
 
@@ -805,6 +876,16 @@ def main() -> None:
         t0 = time.time()
         if spec["kind"] == "llama":
             model = _load_state(ckpt, LlamaForCausalLM(LAB_MODEL_CFG), args.device)
+        elif spec["kind"] == "llama16":
+            model = _load_state(ckpt, LlamaForCausalLM(build_dense16l_cfg(16)), args.device)
+        elif spec["kind"] == "llama16_narrow":
+            model = _load_state(
+                ckpt,
+                LlamaForCausalLM(
+                    build_dense16l_cfg(16, intermediate_size=576, num_key_value_heads=1)
+                ),
+                args.device,
+            )
         elif spec["kind"] == "looped":
             model = _load_state(ckpt, LoopedLlamaForCausalLM(LAB_MODEL_CFG), args.device)
         else:

@@ -42,14 +42,39 @@ from common import (  # noqa: E402
 from llama_khaos.model import LlamaForCausalLM  # noqa: E402
 
 
-def build_dense16l_cfg():
-    """Retorna a configuração exata do Mini-Lab com 16 camadas densas (iso-profundidade k=2)."""
-    return replace(LAB_MODEL_CFG, num_hidden_layers=16)
+def build_dense16l_cfg(
+    num_layers: int = 16,
+    *,
+    intermediate_size: int | None = None,
+    num_key_value_heads: int | None = None,
+):
+    """Retorna a configuração do Mini-Lab com `num_layers` camadas densas (largura/KV opcionais)."""
+    overrides: dict[str, int] = {"num_hidden_layers": num_layers}
+    if intermediate_size is not None:
+        overrides["intermediate_size"] = intermediate_size
+    if num_key_value_heads is not None:
+        overrides["num_key_value_heads"] = num_key_value_heads
+    return replace(LAB_MODEL_CFG, **overrides)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Controle denso Llama 16L (iso-profundidade/FLOPs de D2 k=2)."
+        description="Controle denso Llama NL (ex.: 10L, 16L largo ou 16L estreito iso-params)."
+    )
+    parser.add_argument(
+        "--num-layers", type=int, default=16, help="Número de camadas densas (ex.: 10 ou 16)."
+    )
+    parser.add_argument(
+        "--intermediate-size",
+        type=int,
+        default=None,
+        help="Override do FFN SwiGLU (ex.: 576 para 16L estreito ~22,43M).",
+    )
+    parser.add_argument(
+        "--num-kv-heads",
+        type=int,
+        default=None,
+        help="Override das cabeças KV GQA (ex.: 1 para 0,8x KV-cache em 16L).",
     )
     parser.add_argument("--fp8", action="store_true", help="Ativa FP8 (tensorwise) via torchao.")
     parser.add_argument(
@@ -63,9 +88,16 @@ def main() -> None:
     args = parser.parse_args()
 
     seed_everything(args.seed)
-    cfg = build_dense16l_cfg()
+    cfg = build_dense16l_cfg(
+        args.num_layers,
+        intermediate_size=args.intermediate_size,
+        num_key_value_heads=args.num_kv_heads,
+    )
     model = LlamaForCausalLM(cfg)
     n_params = sum(p.numel() for p in model.parameters())
+    kv_ratio = (cfg.num_hidden_layers * cfg.num_key_value_heads) / (
+        LAB_MODEL_CFG.num_hidden_layers * LAB_MODEL_CFG.num_key_value_heads
+    )
 
     extra = "bf16"
     if args.fp8:
@@ -80,7 +112,11 @@ def main() -> None:
     lr_tag = "" if abs(args.lr - LAB_MAX_LR) < 1e-12 else f"_lr{args.lr:.0e}".replace("+", "")
     seed_tag = "" if args.seed == LAB_SEED else f"_s{args.seed}"
     fp8_tag = "_fp8" if args.fp8 else ""
-    exp_name = args.exp_name or f"dense_16L_muon{fp8_tag}{lr_tag}{seed_tag}"
+    narrow_tag = ""
+    if args.intermediate_size is not None or args.num_kv_heads is not None:
+        narrow_tag = f"_ffn{cfg.intermediate_size}_kv{cfg.num_key_value_heads}"
+    default_name = f"dense_{args.num_layers}L{narrow_tag}_muon{fp8_tag}{lr_tag}{seed_tag}"
+    exp_name = args.exp_name or default_name
 
     run_lab_experiment(
         name=exp_name,
@@ -93,8 +129,9 @@ def main() -> None:
         min_lr=args.lr * 0.1,
         seed=args.seed,
         notes=(
-            f"Controle denso Llama 16L ({n_params / 1e6:.2f}M params, iso-profundidade/FLOPs de "
-            f"D2 k=2, 1.6x KV-cache) com Muon LR={args.lr:.1e} ({extra})."
+            f"Controle denso Llama {args.num_layers}L (ffn={cfg.intermediate_size}, "
+            f"kv_heads={cfg.num_key_value_heads}, {n_params / 1e6:.2f}M params, "
+            f"{kv_ratio:.2f}x KV-cache) com Muon LR={args.lr:.1e} ({extra})."
         ),
     )
 

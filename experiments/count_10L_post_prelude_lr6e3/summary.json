@@ -1,0 +1,101 @@
+{
+  "name": "count_10L_post_prelude_lr6e3",
+  "notes": "Fase 1 COUNT Llama 10L (post_prelude, raw m=16 J=2, 4-fold, Muon LR=6e-3, FP8).",
+  "seed": 42,
+  "params": 22324226,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.11066,
+  "best_val_loss": 3.10452,
+  "best_val_ppl": 22.3,
+  "best_bpb": 1.0563,
+  "avg_tok_s": 177363.0,
+  "peak_vram_gib": 3.44,
+  "elapsed_seconds": 2475.7,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 3.87587,
+      "val_ppl": 48.22,
+      "bpb": 1.3188
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.61535,
+      "val_ppl": 37.16,
+      "bpb": 1.2302
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.50197,
+      "val_ppl": 33.18,
+      "bpb": 1.1916
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.43646,
+      "val_ppl": 31.08,
+      "bpb": 1.1693
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.39318,
+      "val_ppl": 29.76,
+      "bpb": 1.1546
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.34714,
+      "val_ppl": 28.42,
+      "bpb": 1.1389
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.30517,
+      "val_ppl": 27.25,
+      "bpb": 1.1246
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.26765,
+      "val_ppl": 26.25,
+      "bpb": 1.1118
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.22815,
+      "val_ppl": 25.23,
+      "bpb": 1.0984
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.18605,
+      "val_ppl": 24.19,
+      "bpb": 1.0841
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.15708,
+      "val_ppl": 23.5,
+      "bpb": 1.0742
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.12691,
+      "val_ppl": 22.8,
+      "bpb": 1.064
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.10976,
+      "val_ppl": 22.42,
+      "bpb": 1.0581
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.10452,
+      "val_ppl": 22.3,
+      "bpb": 1.0563
+    }
+  ]
+}

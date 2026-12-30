@@ -230,7 +230,103 @@ Avaliamos `0-shot` (sem SFT) os 8 modelos prontos em 4 benchmarks públicos ofic
 
 > **Leitura honesta da validação externa:** toda a assinatura causal de `val.bin` se reproduziu 100% no corpus público inédito `CALAME-PT` (`2.076` parágrafos): `D2_no_mixed` reabre o *gap* (`+0,00259 / +0,00313`), `D2_no_sharekv` colapsa o ganho adaptativo em `96%` (`−0,00031`), e tanto `D2_fase2A` (`−0,00833`) quanto `D2_single512` (`−0,00978`) alocam automaticamente mais voltas na palavra-alvo difícil (`+0,118` a `+0,159` voltas) e batem a referência linear e o embaralhado em execução mista real! *(Ressalvas estatísticas: em `22M`, `ARC-PT` fica no acaso `~21–25%`, diferenças de `< 1 pp` em `CALAME EM%` estão dentro da margem `±1,06 pp`, e todos os runs acima ainda são `seed = 42`.)*
 
-*(Após a bateria `D2` leave-one-out, a escada `F0..F5` de ablação do sinal `[t/k, 1/k, k/4]` + `x0` complementará o estudo antes de escalar para `50M → 100M`.)*
+#### Fronteira de Pareto: Velocidade (`ms/tok`) × Memória (KV) × Qualidade ([`bench_latency.py`](bench_latency.py) → [`latency_results.json`](latency_results.json))
+
+Medimos geração autoregressiva real na **RTX 5060 Ti** (`bf16` eager, `bs = 1`, `prompt = 256 → gen = 192` tokens reais de `val.bin`, `2` warmups + `6` prompts medidos), após verificação estrita de paridade numérica em `fp32` (`max_abs_diff = 1,43e-5` vs. forward completo), cruzada diretamente com a qualidade no `val.bin` (`fresh`, `327.680` tokens) e no benchmark público `CALAME-PT` (`2.076` parágrafos):
+
+| Configuração | `k̄` real | Latência (`ms/tok`) | `tok/s` | Speedup vs `k=2` | `val_loss` (`fresh`) | Fração do ganho `k1→k2` | `CALAME` EM / BPB |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Llama 10L`** *(LR `1e-3`, ref.)* | `1,000` | `6,082` | `164,4` | — | `3,3063` *(LR `6e-3`: `~3,26`)* | — | `36,08%` / `0,9872` |
+| **`D2_lr6e3` — `k=1` fixo** | `1,000` | `7,106` | `140,7` | `1,54×` | `3,2600` *(orig `3,1577`)* | `0%` | `36,85%` / `0,9731` |
+| **`D2_lr6e3 + E2` (`λ = 0,03`)** 🏆 | **`1,173`** | **`8,226`** | **`121,6`** | **`1,33×` (+33%)** | **`3,2496`** *(orig `3,1473`)* | **`43%`** *(c/ 17% voltas!)* | `36,95%` / `0,9696` |
+| **`D2_lr6e3 + E2` (`λ = 0,02`)** 🏆 | **`1,497`** | **`9,206`** | **`108,6`** | **`1,19×` (+19%)** | **`3,2424`** | **`73%`** *(c/ 50% voltas!)* | `37,24%` / `0,9677` |
+| **`D2_lr6e3` — `k=2` fixo** | `2,000` | `10,940` | `91,4` | `1,00×` | **`3,2358`** *(orig `3,1347`)* | `100%` | **`37,76%` / `0,9647`** |
+| **`D2_lr6e3` — `k=4` fixo** | `4,000` | `19,643` | `50,9` | `0,56×` | `3,2429` *(dominado!)* | `71%` | `37,33%` / `0,9666` |
+| **`D2_single512` (`1e-3`) — `k=1`** | `1,000` | `6,985` | `143,2` | `1,44×` | `3,3136` | `0%` | `35,98%` / `0,9863` |
+| **`D2_single512` (`1e-3`) + `E2` (`0,03`)** | `1,386` | `8,330` | `120,1` | `1,21×` (+21%) | `3,2993` | **`53%`** *(c/ 39% voltas!)* | `36,46%` / `0,9808` |
+| **`D2_single512` (`1e-3`) + `E2` (`0,02`)** | `1,772` | `9,465` | `105,7` | `1,06×` (+6%) | `3,2915` | **`82%`** *(c/ 77% voltas!)* | `35,89%` / `0,9786` |
+| **`D2_single512` (`1e-3`) — `k=2`** | `2,000` | **`10,077`** | **`99,2`** | **`+8,6%` vs Router `k=2`!** | `3,2867` | `100%` | `36,27%` / `0,9769` |
+
+*(Todas as configurações acima usam exatamente **`2,21 MB` (`1,0×`) de KV-Cache** em `prompt=256+gen=192`, contra `3,54 MB` (`1,6×`) num `Llama 16L` denso. A versão `D2_single512` em `Muon LR=6e-3` foi concluída na bateria de decisão abaixo e venceu o Router em todas as métricas!)*
+
+> **Leitura direta da Fronteira de Pareto (`D2_lr6e3`):**
+> - **`E2 (λ = 0,03)`:** gasta só **`+17%` de voltas extras** (`+33%` mais rápido que `k=2`), mas entrega **`43%` de todo o ganho `k=1 → k=2`** (`3,2600 → 3,2496` no `val.bin`; `0,9731 → 0,9696` BPB no `CALAME-PT`)!
+> - **`E2 (λ = 0,02)`:** gasta **`+50%` de voltas extras** (`+19%` mais rápido que `k=2`), mas entrega **`73%` de todo o ganho `k=1 → k=2`** (`3,2600 → 3,2424` no `val.bin`; `64%` do ganho de BPB no `CALAME-PT`) — **e domina estritamente `k=4` fixo** (melhor loss `3,2424` vs `3,2429` sendo **`2,13×` mais rápido**)!
+> - **Bônus arquitetural:** remover o Router (`1×512`) acelerou o `k=2` em **`+8,6%`** (`10,94 → 10,08 ms/tok`).
+
+---
+
+### Decisão Final da Arquitetura `Khaos-v2` — ✅ CONCLUÍDA (`3/3` em `Muon LR = 6e-3 + FP8`, [`run_v2_decisions.py`](run_v2_decisions.py))
+
+Para fechar a especificação arquitetural do **`Khaos-v2`** antes de avançar para a próxima linha de pesquisa (`COUNT` / Memória Condicional) e antes de escalar para `100M`, executamos 3 testes de desempate em total paridade (`RTX 5060 Ti`, `bf16 + FP8`, `Muon LR = 6e-3`, `6.700` steps / `439M` tokens, `seed = 42`). Resultados brutos em [`v2_decisions_summary.json`](v2_decisions_summary.json) e [`pt_benchmarks_results.json`](pt_benchmarks_results.json):
+
+| Modelo (`Muon LR=6e-3`, `FP8`) | Params (`KV`) | Treino (`tok/s` / VRAM) | `val_loss` oficial (`k=1 / k=2 / k=4 / k=8`) | `fresh` (`k=1 / k=2 / k=8`) | `E2 fresh` (`λ=0,03 / 0,02`): `mix−off` & `mix−lin` | `CALAME-PT` (`k=2` ou fixo): EM / PPL / BPB | Fração do salto `10L → 16L` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Llama 10L`** *(ref. denso `dense_10L_lr6e3`)* | `22,03M` (`1,0×`) | **`186,5k`** / **`3,37 GiB`** (`39,6 min`) | `3,1648` (`ppl 23,68`) | — | — | `37,57% / 29,87 / 0,9750` | `0%` *(base)* |
+| **`dense_16L_lr6e3`** *([1/3] iso-FLOPs `k=2`)* | `31,47M` (`+42,9%`, **`1,6×` KV**) | **`128,4k`** / **`4,42 GiB`** (`58,0 min`) | **`3,0949`** (`ppl 22,09`) | — | — | **`38,58% / 25,75 / 0,9531`** | **`100%`** *(teto denso)* |
+| **`D2_lr6e3`** *(`4×128` + Router, `k∈1..4`)* | `22,67M` (`+2,9%`, `1,0×` KV) | `90,2k` / `8,06 GiB` (`85,1 min`) | `3,1577 / 3,1347 / 3,1440 / 3,2248` | `3,2600 / 3,2358 / 3,3212` | `+0,00037` \| `−0,00332 / −0,00334` | `37,76% / 29,12 / 0,9647` | `43,1%` |
+| **`D2_single512_lr6e3`** 🏆 *([2/3] `1×512` s/ Router, `k∈1..4`)* | **`22,67M`** (`+2,9%`, **`1,0×` KV**) | `92,5k` / `7,82 GiB` (`79,4 min`) | **`3,1553 / 3,1320 / 3,1400 / 3,2163`** 🏆 | **`3,2520 / 3,2283 / 3,3100`** 🏆 | **`+0,00011`** *(zero!)* \| **`−0,00280 / −0,00248`** | **`38,01% / 28,07 / 0,9647`** *(E2 λ=0,02: `38,01%`, `mix−lin −0,00746`)* 🏆 | **`46,9%`** *(CALAME BPB: `47,0%`!)* |
+| **`D2_k12_lr6e3`** *([3/3] `1×512` s/ Router, `k∈{1,2}`)* | `22,67M` (`+2,9%`, `1,0×` KV) | **`117,9k`** (`+27%`) / **`5,90 GiB`** (`66,2 min`) | **`3,1462`** *(k=1!)* / `3,1376 / 3,1913 / 3,9672` ❌ | **`3,2443`** / `3,2334 / 4,0455` ❌ | `+0,00010` \| `−0,00050 / −0,00125` | `k=1: 38,05% / 28,87` \| `k=2: 37,67% / 28,84` *(E2 λ=0,02: `38,34%`, `k̄=1,135`)* | `38,9%` *(k=1 já captura `26,6%`!)* |
+
+> **Latência real em GPU (`RTX 5060 Ti`, `bf16`, `bs=1`, `256 → 192` tok, [`latency_results.json`](latency_results.json)):** `Llama 10L` = **`5,90 ms/tok` (`169,5 tok/s`, `2,21 MB` KV)** | `Llama 16L` = **`10,06 ms/tok` (`99,4 tok/s`, `3,53 MB` KV)** | **`D2_single512_lr6e3`**: `k=1` = **`6,50 ms/tok` (`153,9 tok/s`)**, **`E2 λ=0,03`** = **`6,97 ms/tok` (`143,5 tok/s`, `1,44×` mais rápido que `16L`!)**, **`E2 λ=0,02`** = **`7,90 ms/tok` (`126,6 tok/s`, `1,27×` mais rápido que `16L`!)**, `k=2` = **`9,80 ms/tok` (`102,0 tok/s`, `1,03×` mais rápido que `16L` com `1,0×` KV!)**.
+
+#### Veredito Arquitetural Preliminar (`Khaos-v2`) & Notas da Auditoria Independente
+1. **O Router `4×128` SAI — o adaptador único `1×512` SwiGLU ENTRA (`DECISÃO FECHADA`):** em `Muon LR = 6e-3`, o **`D2_single512_lr6e3`** (sem Router!) superou o **`D2_lr6e3`** (com Router) em `val_loss` (`3,1320` vs `3,1347` em `k=2`), em `fresh` (`−0,0075` a `−0,0112` nat), em `Mixed − Offline = +0,00011` (estatisticamente zero `[−0,00006; +0,00028]`, `−0,00016` na `orig`), em VRAM (`−240 MiB`), em velocidade de treino (`+2,6%`) e em **geração real (`9,80` vs `10,92 ms/tok`, `+11,4%` mais rápido em `k=2`!)**, com código mais simples. *(No `CALAME-PT`, os intervalos pareados entre `1×512` e Router incluem zero em EM/NLL/BPB, reforçando a escolha do mais simples e rápido.)*
+2. **Régua uniforme `FP32` (`320` janelas `fresh`, `327.680` tokens, bootstrap pareado `10.000×`):**
+   - `Llama 10L = 3,26129` → `D2 1×512 (k=1) = 3,25184` → **`D2 1×512 (k=2) = 3,22818`** (`−0,03311` nat `[−0,03625; −0,03003]`, recuperando **exatamente `48,0%`** da redução `10L → 16L`) → `Llama 16L = 3,19225` (`−0,03593` nat `[−0,03902; −0,03275]` sobre `D2 k=2`).
+   - No `CALAME-PT` (`2.076` itens), a *loss* da última palavra confirma a mesma ordem (`16L < D2 k=2 < 10L`), enquanto diferenças de `EM%` (`780`, `789` e `801` acertos → **`+9` sobre `10L` e `−12` atrás de `16L`**) ficam dentro do intervalo de confiança pareado.
+3. **Ressalvas metodológicas abertas pela auditoria externa (em validação na bateria de controles `v2_controls`):**
+   - **Custo real de treino:** em `k ∈ {1..4}`, a amostragem executa em média `2,825` voltas/lote (`~21` blocos/passo), então `k ∈ {1..4}` vs `k ∈ {1, 2}` (`~13` blocos/passo) confunde regularização iterativa com FLOPs extras de treino.
+   - **Controles pendentes antes de congelar a `v2` para `100M`:** (a) **`Llama 16L estreito`** (`ffn=576`, `kv_heads=1` → `22,43M` params e **`0,8×` KV-cache**), (b) **`looped_k2` simples em `LR = 6e-3`** + **`D2 1×512` fixo em `k=2`** (isolando recorrência pura vs. custo da elasticidade), e (c) **benchmark conjunto de Qualidade (`NLL`) + Latência (`ms/tok`) na mesma execução incremental** (mesmo prefill e mesma distribuição de tokens, com controle aleatório).
+   - **Overlap parcial de `val.bin`:** `16/320` janelas `fresh` compartilham algum trecho de 32 tokens com `train.bin` (`0` janelas inteiras); no `CALAME-PT`, todos os `1.861` exemplos ≥ 32 tokens passaram `100%` limpos. Deduplicação rigorosa por n-grama será aplicada no corpus da `v2`.
+4. **Honestidade de engenharia (`Denso 16L` vs. `Khaos-v2 Looped`):** quando há folga de parâmetros (`+42,9%`) e de KV-cache (`1,6×`), o **`Llama 16L` denso** (`3,0949`, `58,0 min` treino) vence em qualidade bruta e custo de treino. O valor do **`Khaos-v2 Looped`** (`+2,9%` params, `1,0×` KV-cache, `9,80 → 6,97 ms/tok` com `E2`) está no regime limitado por memória/KV-cache e inferência elástica (sem exigir compatibilidade com `llama.cpp` stock). *(Todos os runs acima são `seed = 42`.)*
+
+---
+
+### Bateria de Controles da Auditoria & Avaliação Conjunta — ✅ CONCLUÍDA ([`run_v2_controls.py`](run_v2_controls.py), [`bench_joint_quality_latency.py`](bench_joint_quality_latency.py))
+
+Para fechar as lacunas levantadas na revisão externa (régua uniforme `FP32`, controle denso `16L` estreito iso-parâmetros, separação de recorrência pura vs. custo da elasticidade, e medição simultânea de qualidade + latência na mesma execução incremental), treinamos 3 controles adicionais em **`Muon LR = 6e-3 + FP8`, `seed = 42`, `6.700` steps** e reavaliamos **todos os 8 modelos** na mesma régua. Dados brutos em [`v2_controls_summary.json`](v2_controls_summary.json) e [`joint_eval_results.json`](joint_eval_results.json).
+
+#### 1) Régua Uniforme `FP32` (`320` janelas `fresh` = `327.680` tokens, bootstrap pareado `10.000×`) + `CALAME-PT`
+
+*(Tempos de treino abaixo seguem critério único: tempo puro do treinador `elapsed_seconds / 60`, sem incluir avaliações externas pós-treino.)*
+
+| Modelo (`Muon LR = 6e-3`, `FP8`, `seed = 42`) | Params (`KV`) | Treino puro (`min` / VRAM) | **`fresh` `FP32` ↓** | `Δ vs 10L` *(IC 95%)* | `%` de `10L→16L` | **`CALAME-PT`** EM / PPL / BPB |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`dense_16L_lr6e3`** *(teto denso)* | `31,47M` (`1,6×`) | `58,0 min` / `4,42 GiB` | **`3,19225`** | `−0,06904` `[−0,0722; −0,0658]` | `100,0%` | `38,58% / 25,75 / 0,9531` |
+| **`D2_single512_k2fixed` (`k=2`)** *(`1×512`, `share-kv`)* | `22,67M` (**`1,0×`**) | `65,0 min` / `5,90 GiB` | **`3,21902`** | `−0,04227` `[−0,0455; −0,0391]` | **`61,2%`** | **`38,87% / 27,24 / 0,9579`** |
+| **`looped_k2_lr6e3`** *(recorrência pura, `RMSNorm`/volta)* | `22,03M` (`1,6×`) | `55,8 min` / `4,31 GiB` | `3,22706` | `−0,03424` `[−0,0371; −0,0313]` | `49,6%` | `37,86% / 28,27 / 0,9645` |
+| **`D2_single512_lr6e3` (`k=2`)** *(elástico `k∈1..4`)* | `22,67M` (**`1,0×`**) | `79,4 min` / `7,82 GiB` | `3,22818` | `−0,03311` `[−0,0362; −0,0300]` | `48,0%` | `38,01% / 28,07 / 0,9647` |
+| **`D2_k12_lr6e3` (`k=2` / `k=1`)** *(elástico `k∈{1,2}`)* | `22,67M` (`1,0×`) | `62,3 min` / `5,90 GiB` | `3,23324` / `3,24414` | `−0,02805` / `−0,01716` | `40,6%` / `24,8%` | `37,67% / 28,84` (`k=1`: `38,05%`) |
+| **`D2_lr6e3_router` (`k=2`)** *(`4×128` + Router)* | `22,67M` (`1,0×`) | `81,6 min` / `8,06 GiB` | `3,23571` | `−0,02558` `[−0,0289; −0,0221]` | `37,1%` | `37,76% / 29,12 / 0,9647` |
+| **`D2_single512_lr6e3` (`k=1`)** | `22,67M` (`1,0×`) | *(mesmo ckpt)* | `3,25184` | `−0,00946` `[−0,0125; −0,0064]` | `13,7%` | `37,52% / 29,03 / 0,9739` |
+| **`dense_10L_lr6e3`** *(base denso)* | `22,03M` (`1,0×`) | `39,6 min` / `3,37 GiB` | `3,26129` | `0,00000` *(base)* | `0,0%` | `37,57% / 29,87 / 0,9750` |
+| **`dense_16L_narrow_lr6e3`** *(`ffn=576`, `kv=1`)* | `22,43M` (`0,8×`) | `50,9 min` / `3,88 GiB` | `3,26290` | `+0,00160` `[−0,0015; +0,0048]` | `−2,3%` | `36,37% / 30,42 / 0,9741` |
+| **`D2_single512_k2fixed` (`k=1`)** *(preço da especialização)* | `22,67M` (`1,0×`) | *(mesmo ckpt)* | `3,72904` | `+0,46774` `[+0,4602; +0,4754]` | — | `19,94% / 125,8 / 1,1092` |
+
+*(Contrastes diretos pareados em `fresh FP32`, confirmados independentemente em auditoria externa: `D2_k2fixed − looped_k2 = −0,00804 [−0,01103; −0,00503]`; `D2_k2fixed − D2_single512(k=2) = −0,00916 [−0,01232; −0,00602]`; `looped_k2 − D2_single512(k=2) = −0,00112 [−0,00421; +0,00195]` — inclui zero; `16L_narrow − looped_k2 = +0,03584 [+0,03275; +0,03895]`; `16L_narrow − D2_single512(k=2) = +0,03472 [+0,03131; +0,03825]`. Os ICs acima medem variação entre janelas com pesos fixos em `seed = 42`; os `%` de redução são razões pontuais sem IC próprio.)*
+
+#### 2) Qualidade (`NLL`) + Latência (`ms/tok`) na Mesma Execução Incremental (`32` janelas × `192` tok, `prefill_k = 1`, `bf16`, KV em `MiB`)
+
+| Política (`bs = 1`, RTX 5060 Ti) | `ctx=256`: `ms/tok` (`t/s`) \| KV | `ctx=256`: `NLL` (`k̄`, `%` ganho) \| `E2−RAND` \| `E2−LIN` *(IC 95%)* | `ctx=768`: `ms/tok` (`t/s`) \| KV | `ctx=768`: `NLL` (`k̄`, `%` ganho) \| `E2−RAND` \| `E2−LIN` *(IC 95%)* |
+| :--- | :---: | :---: | :---: | :---: |
+| **`dense_10L_lr6e3`** | `5,82 ms` (`172,0`) \| `2,21 MiB` | `3,30141` (`1,00`) | `5,88 ms` (`170,2`) \| `4,71 MiB` | `3,10241` (`1,00`) |
+| **`dense_16L_narrow_lr6e3`** | `9,57 ms` (`104,5`) \| `1,77 MiB` | `3,31278` (`1,00`) | `9,51 ms` (`105,2`) \| `3,77 MiB` | `3,11105` (`1,00`) |
+| **`dense_16L_lr6e3`** | `9,19 ms` (`108,8`) \| `3,53 MiB` | `3,24144` (`1,00`) | `9,41 ms` (`106,3`) \| `7,53 MiB` | `3,03105` (`1,00`) |
+| **`looped_k2_lr6e3`** | `9,32 ms` (`107,3`) \| `3,53 MiB` | `3,26729` (`2,00`) | `9,61 ms` (`104,1`) \| `7,53 MiB` | `3,06827` (`2,00`) |
+| **`D2_single512_k2fixed`** (`pre1 / pre2`) | `9,67 / 9,74 ms` (`103,4 / 102,7`) \| `2,21 MiB` | `3,25330 / 3,24989` (`2,00`) | `9,98 / 10,18 ms` (`100,2 / 98,2`) \| `4,71 MiB` | `3,04734 / 3,04268` (`2,00`) |
+| **`D2_single512` — `k=1`** (`pre1`) | `6,45 ms` (`155,0`) \| `2,21 MiB` | `3,29045` (`1,00`) | `6,69 ms` (`149,5`) \| `4,71 MiB` | `3,09775` (`1,00`) |
+| **`D2_single512` — `E2 λ=0,03`** (`pre1`) | `7,64 ms` (`131,0`, `1,31×`) \| `2,21 MiB` | `3,28078` (`1,25`, `38,1%`) \| `−0,00221 [−0,0061; +0,0018]` \| `−0,00332 [−0,0063; −0,0004]` | `7,26 ms` (`137,7`, `1,41×`) \| `4,71 MiB` | `3,08987` (`1,22`, `35,0%`) \| `−0,00177 [−0,0051; +0,0017]` \| `−0,00289 [−0,0061; +0,0001]` |
+| **`D2_single512` — `E2 λ=0,02`** (`pre1`) | `8,64 ms` (`115,8`, `1,16×`) \| `2,21 MiB` | `3,27175` (`1,56`, `73,7%`) \| **`−0,00690 [−0,0105; −0,0034]`** \| **`−0,00450 [−0,0078; −0,0012]`** | `8,26 ms` (`121,1`, `1,24×`) \| `4,71 MiB` | `3,08304` (`1,53`, `65,3%`) \| **`−0,00670 [−0,0112; −0,0023]`** \| `−0,00273 [−0,0056; +0,0001]` |
+| **`D2_single512` — `k=2`** (`pre1`) | `10,02 ms` (`99,8`) \| `2,21 MiB` | `3,26507` (`2,00`) | `10,25 ms` (`97,6`) \| `4,71 MiB` | `3,07525` (`2,00`) |
+| **`D2_k12` — `E2 λ=0,02`** (`pre1`) | `7,03 ms` (`142,2`, `1,41×`) \| `2,21 MiB` | `3,27190` (`1,12`, `29,1%`) \| `−0,00323 [−0,0055; −0,0012]` \| `−0,00209 [−0,0040; −0,0002]` | `7,30 ms` (`137,0`, `1,36×`) \| `4,71 MiB` | `3,09789` (`1,12`, `19,3%`) \| `−0,00348 [−0,0072; −0,0001]` \| `−0,00086 [−0,0035; +0,0017]` |
+
+#### Síntese Sóbria dos 4 Achados (alinhada à auditoria independente `gpt-6.2-sol high`, `seed = 42`)
+1. **`dense_16L_narrow` (`22,43M`, `0,8×` KV):** perdeu para os recorrentes em `k=2` (`+0,0347` a `+0,0358` nat) e empatou de forma inconclusiva com o `10L` (`+0,00160 [−0,00155; +0,00478]`), sendo mais lento no treino e no decode (`9,51` vs `5,88 ms/tok`). **Limite da conclusão:** como o estreito soma apenas `~16,12M` MACs/token nas projeções principais contra `~25,17M` do `looped_k2`, esse teste demonstra vantagem dos recorrentes sobre *este* denso estreito em **orçamento de parâmetros/KV**, mas não separa recorrência de FLOPs por token.
+2. **`D2_single512_k2fixed` (`k=2` fixo, `1×512 + share-kv + DepthNorm`) — achado mais forte da bateria:** recuperou **`61,2%`** da redução `10L → 16L` (`3,21902` em `fresh FP32`), superando tanto o `looped_k2` (`−0,00804 [−0,01103; −0,00503]`) quanto o `D2_single512` elástico (`−0,00916 [−0,01232; −0,00602]`), mantendo **`1,0×` KV-cache** e treinando em `65,0 min` (`5,90 GiB`). **Contrapartida e limite:** em `k=1` ele degrada para `3,7290` (`19,94%` EM no `CALAME`); e a diferença `−0,00916` reflete a troca do regime inteiro de treino (`2` voltas fixas vs. `2,825` voltas médias com treino misto), não apenas um "custo causal puro" da elasticidade.
+3. **`looped_k2` vs. `D2_single512` elástico (`k=2`) & escolha de `1×512`:** em `fresh FP32`, `looped_k2` e `D2_single512 (k=2)` empatam (`−0,00112 [−0,00421; +0,00195]`, sem teste de equivalência). O ganho concreto do `D2` sobre o `looped_k2` é a redução de **`37,5%` no KV-cache** (`1,6× → 1,0×`) mais a capacidade de variar `k`; a desvantagem é o custo maior de treino (`79,4` vs `55,8 min`) e o overhead de decode em `k=2` fixo. O adaptador único `1×512` é a escolha mais simples e rápida, embora em `ctx_768` (`k=2/pre1`) o Router tenha obtido `3,06837` vs `3,07525` — mantendo a superioridade geral sobre o Router aberta em sub-regimes específicos.
+4. **Qualidade + Latência na mesma passada (`E2`):** em **`λ = 0,02`** no `D2_single512`, `E2 − RAND` ficou estritamente negativo nos dois contextos (`−0,00690 [−0,0105; −0,0034]` em `256` e `−0,00670 [−0,0112; −0,0023]` em `768`), preservando `73,7% / 65,3%` do salto `k=1 → k=2` com speedup real de `1,16× / 1,24×` sobre `k=2/pre1` (`+6%` a `+14%` de throughput sobre o `16L`, perdendo `0,030 / 0,052` nat/tok para ele). **Ressalvas:** contra `RAND`, o `E2` custa `+0,15 / +0,18 ms/tok` de overhead de decisão; contra `LIN`, fecha negativo em `256` (`[−0,0078; −0,0012]`) mas fica inconclusivo em `768` (`[−0,0056; +0,0001]`); e em `λ = 0,03`, `E2 − RAND` cruza zero nas 32 janelas.
+5. **Próximo passo recomendado (antes de escalar para `100M`):** iniciar a exploração de **`COUNT` (memória condicional offline por hash de n-gramas)** em `22M` usando **`D2_single512_k2fixed`** como controle de qualidade e **`D2_single512` elástico** como controle de adaptação — reservando **3 sementes inéditas pareadas** + split de teste deduplicado intocado para fechar a decisão de escala.
 
 ### Fase 2C — ✅ CONCLUÍDA (v1 Exploratória no Colab `Tesla T4`): Benchmark Sintético de Raciocínio (`bench_reasoning_2c.py`)
 
@@ -276,15 +372,15 @@ Aplicamos os 4 ajustes da v2 (`1 + 2·k + 1`, loss igual por exemplo, currículo
 
 > **Guia permanente para próximas sessões / revisão por pares:** antes de empacotar um artigo científico (em inglês, repo dedicado tipo `spectral-gated-muon`) sobre **`routed_loop` (`Predicting and Realizing the Value of Computation in Looped Language Models`)**, cumprir os **5 pré-requisitos experimentais** (~`15–20h` totais na RTX 5060 Ti após a Fase 2B) e as **regras de higiene estatística** aprendidas na auditoria [`docs/auditoria-muon-gate.md`](../../docs/auditoria-muon-gate.md):
 
-### 7.1 Pré-requisitos Experimentais Obrigatórios & Fila Imediata Pós-`[5/5] D2_lr6e3`
+### 7.1 Pré-requisitos Experimentais Obrigatórios & Status da Fila Pós-Fase 2B
 
-> **Fila ordenada na RTX 5060 Ti (100% paridade `bf16 + FP8`, sem subir para T4):**
-> 1. Avaliar `[5/5] D2_lr6e3` no [`eval_pt_benchmarks.py`](eval_pt_benchmarks.py) em GPU (`~15 s`) + fechar a tabela completa da Fase 2B;
-> 2. Rodar o **duelo público de referência em pt-BR** no [`eval_pt_benchmarks.py`](eval_pt_benchmarks.py) em GPU (`~3 min`): **`Khaos-v1 100M Base`** vs. **`TeenyTinyLlama-160m`** vs. **`Tucano-160m`** (`CALAME-PT`, `ARC-PT`, `HellaSwag-PT` completo `9.229`, `ASSIN2-RTE`);
-> 3. **Benchmark real de latência (`ms/token`, `~10 min`):** geração incremental com KV-cache real (`Llama 10L` vs. `D2 k=2` fixo vs. `D2 + E2` com *early exit*);
-> 4. **Controle denso `Llama 16L`** ([`run_dense16l.py`](run_dense16l.py), `~60 min` cada na 5060 Ti em `bf16 + FP8`, `LR = 6e-3` e `1e-3`): iso-profundidade/FLOPs de `D2 k=2` (`31,47M` params, `1,6×` KV-cache);
-> 5. **Replicação `3` seeds pareadas (`42, 101, 102`, `~5–7h`):** **`D` vs. `D2` (`4×128` + Router) vs. `D2_single512` (`1×512` sem Router)** — fecha significância entre sementes e decide se o Router permanece ou simplificamos para `1×512`;
-> 6. **Segundo ponto de escala (`50M` ou `100M`, local ou Runpod):** validar transferência do ganho adaptativo misto além de `22M` (preparando o `Khaos-v2` com `Muon LR=6e-3` + nova mistura de dados).
+> **Status da fila na RTX 5060 Ti (`100%` paridade `bf16 + FP8`):**
+> 1. ✅ Avaliar `[5/5] D2_lr6e3` no [`eval_pt_benchmarks.py`](eval_pt_benchmarks.py) + fechar Fase 2B;
+> 2. ✅ **Benchmark real de latência (`ms/token`):** [`bench_latency.py`](bench_latency.py) → [`latency_results.json`](latency_results.json);
+> 3. ✅ **3 testes de decisão do `Khaos-v2`:** [`run_v2_decisions.py`](run_v2_decisions.py) (`dense_16L_lr6e3` + `D2_single512_lr6e3` + `D2_k12_lr6e3`) → [`v2_decisions_summary.json`](v2_decisions_summary.json);
+> 4. ⏳ **Próxima linha de pesquisa arquitetural (`#11` em [`../README.md`](../README.md)):** **`COUNT` (tabelas de n-gramas offline em RAM)** + teste *training-free* de cartucho de domínio (`GigaVerbo → SciELO`) + mini-Engram / N-gram PLE — antes de escalar para `100M`;
+> 5. ⏳ **Duelo público de referência em pt-BR (`~3 min`):** `Khaos-v1 100M Base` vs. `TeenyTinyLlama-160m` vs. `Tucano-160m` (`CALAME-PT`, `ARC-PT`, `HellaSwag-PT` completo `9.229`, `ASSIN2-RTE`);
+> 6. ⏳ **Replicação `3` seeds pareadas (`42, 101, 102`, `~5–7h`)** + **segundo ponto de escala (`50M` ou `100M`)** para publicação científica.
 
 | # | Bloco | Escopo mínimo | Custo est. (RTX 5060 Ti) | O que comprova |
 | :-: | :--- | :--- | :---: | :--- |
@@ -310,6 +406,14 @@ Aplicamos os 4 ajustes da v2 (`1 + 2·k + 1`, loss igual por exemplo, currículo
 ## 8. Como Reproduzir
 
 ```bash
+# Bateria de decisão final do Khaos-v2 (dense_16L + D2_single512 + D2_k12 em Muon LR=6e-3 + FP8)
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \
+  .venv/bin/python -u experiments/routed_loop/run_v2_decisions.py
+
+# Benchmark real de latência de geração (ms/token com KV-cache estático em bf16)
+.venv/bin/python -u experiments/routed_loop/bench_latency.py
+
 # Controle denso Llama 16L (iso-profundidade / iso-FLOPs de D2 k=2, ~31,5M params)
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
 TRITON_CACHE_DIR=.cache/triton TORCHINDUCTOR_CACHE_DIR=.cache/torchinductor \

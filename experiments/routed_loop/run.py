@@ -242,6 +242,7 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         universal_first_loop: bool = False,
         mixed_depth_train: bool = False,
         use_depth_norm: bool = False,
+        seed: int = LAB_SEED,
     ) -> None:
         super().__init__()
         num_recurrent = config.num_hidden_layers - num_prelude - num_coda
@@ -256,7 +257,7 @@ class RoutedLoopLlamaForCausalLM(nn.Module):
         self.universal_first_loop = universal_first_loop
         self.mixed_depth_train = mixed_depth_train
         self.use_depth_norm = use_depth_norm
-        self._rng = random.Random(LAB_SEED)
+        self._rng = random.Random(seed)
 
         self.embed_tokens = nn.Embedding(config.vocab_size, config.hidden_size)
         self.prelude = nn.ModuleList([LlamaBlock(config) for _ in range(num_prelude)])
@@ -574,6 +575,19 @@ def main() -> None:
     parser.add_argument("--no-mixed-depth", action="store_true", help="Desliga treino misto.")
     parser.add_argument("--num-adapters", type=int, default=None)
     parser.add_argument("--adapter-dim", type=int, default=None)
+    parser.add_argument(
+        "--train-k-max",
+        type=int,
+        default=None,
+        help="Sobrescreve `train_loops` para `(1..k_max)` (ex.: 2 para testar só k∈{1,2}).",
+    )
+    parser.add_argument(
+        "--fixed-k",
+        type=int,
+        default=None,
+        help="Trava `train_loops=(k,)` e desliga `mixed_depth` (ex.: D2 exclusivo em k=2).",
+    )
+    parser.add_argument("--seed", type=int, default=LAB_SEED, help="Seed global e do RNG de k.")
     parser.add_argument("--lr", type=float, default=None, help="Override do max_lr.")
     parser.add_argument("--exp-name", type=str, default=None, help="Nome explícito do experimento.")
     parser.add_argument("--max-steps", type=int, default=LAB_MAX_STEPS)
@@ -611,9 +625,15 @@ def main() -> None:
         num_adapters = args.num_adapters
     if args.adapter_dim is not None:
         adapter_dim = args.adapter_dim
+    if args.train_k_max is not None:
+        train_loops = tuple(range(1, args.train_k_max + 1))
+    if args.fixed_k is not None:
+        train_loops = (args.fixed_k,)
+        eval_loops = args.fixed_k
+        mixed_depth = False
 
     # Fixa seeds ANTES da inicialização do modelo para 100% de reprodutibilidade dos pesos
-    seed_everything(LAB_SEED)
+    seed_everything(args.seed)
     model = RoutedLoopLlamaForCausalLM(
         LAB_MODEL_CFG,
         num_adapters=num_adapters,
@@ -625,6 +645,7 @@ def main() -> None:
         universal_first_loop=universal_first,
         mixed_depth_train=mixed_depth,
         use_depth_norm=use_depth_norm,
+        seed=args.seed,
     )
 
     opt_tag = args.optimizer
@@ -654,6 +675,7 @@ def main() -> None:
         optimizer_type=args.optimizer,
         gate_max=args.gate_max,
         max_steps=args.max_steps,
+        seed=args.seed,
         **lr_kwargs,
         notes=(
             f"RoutedLoop variante {args.variant} (adapters={num_adapters}×{adapter_dim}, "

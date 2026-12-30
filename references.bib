@@ -262,3 +262,77 @@
   year    = {2023},
   note    = {Referencia do benchmark ENEM Challenge usado na Parte IX}
 }
+
+% ------------------------------------------------------------------------------
+% 6. Memoria Condicional, Tabelas de N-gramas (COUNT, Engram, PLE) & Roteamento
+% ------------------------------------------------------------------------------
+
+@article{magnusson2026count,
+  title   = {The {COUNT}: Counting N-grams Unlocks Scaling on Host Memory and Training-Free Adaptation},
+  author  = {Magnusson, Ian and Smith, Noah A. and Koh, Pang Wei},
+  journal = {arXiv preprint},
+  year    = {2026},
+  month   = oct,
+  note    = {Tabelas estatisticas offline de n-gramas em host memory ponderando unembeddings (+57\% compute eq. e adaptacao training-free)}
+}
+
+@article{zhang2026lookitup,
+  title   = {Look It Up: A Static Token Table Carries Most of a Routed {FFN}'s Gain},
+  author  = {Zhang, Daniel and Ma, Zheng and Chen, Jiazhen and Chen, Jiacheng and Ghodsi, Ali},
+  journal = {arXiv preprint arXiv:2612.39962},
+  year    = {2026},
+  month   = dec,
+  note    = {Tabela estatica por token recupera ~85\% do ganho de um FFN roteado dinamico}
+}
+
+@misc{deepseek2026engram,
+  title        = {Engram: Conditional Memory via Scalable Lookup ({DeepSeek-V4} / {V4.1-Flash})},
+  author       = {{DeepSeek-AI}},
+  year         = {2026},
+  note         = {Memoria condicional O(1) via tabelas massivas de embeddings de n-gramas com hash, gating por camada e prefetch assincrono em RAM/NVMe}
+}
+
+@misc{qwen2026ple,
+  title        = {Qwen 4: Per-Layer N-gram Embeddings ({N-gram PLE}) for Sparse Memory Scaling},
+  author       = {{Qwen Team, Alibaba}},
+  year         = {2026},
+  note         = {Tabelas N-gram PLE (2-gram/3-gram com multiplas cabecas de hash e host-staging em llama.cpp/MLX)}
+}
+
+@article{zhou2026tngram,
+  title   = {Tensorizing Engram: Sharing Latents Across N-Gram Embeddings is Beneficial in {LLMs}},
+  author  = {Zhou and others},
+  journal = {arXiv preprint},
+  year    = {2026},
+  month   = jun,
+  note    = {Decomposicao tensorial CP para compartilhar latentes entre n-gramas aninhados}
+}
+
+@article{chung2026lowbitngram,
+  title   = {Low-Bit N-Gram Embeddings for Language Models},
+  author  = {Chung and Du},
+  journal = {arXiv preprint},
+  year    = {2026},
+  month   = oct,
+  note    = {Quantizacao de tabelas N-gram em 4 bits (~75\% menos memoria retendo >99\% da qualidade)}
+}
+
+@inproceedings{khandelwal2020knnlm,
+  title     = {Generalization through Memorization: Nearest Neighbor Language Models},
+  author    = {Khandelwal, Urvashi and Levy, Omer and Jurafsky, Dan and Zettlemoyer, Luke and Lewis, Mike},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2020},
+  eprint    = {1911.00172},
+  archivePrefix = {arXiv},
+  note      = {Base da linha de datastore swapping para adaptacao de dominio sem retreino}
+}
+
+@inproceedings{liu2024infinigram,
+  title     = {Infini-gram: Scaling Unbounded n-gram Language Models to a Trillion Tokens},
+  author    = {Liu, Jiacheng and Min, Sewon and Zettlemoyer, Luke and Choi, Yejin and Hajishirzi, Hannaneh},
+  booktitle = {Conference on Language Modeling (COLM)},
+  year      = {2024},
+  eprint    = {2401.17377},
+  archivePrefix = {arXiv},
+  note      = {Memoria nao-parametrica exata via suffix arrays / FM-index para lookup em escala}
+}

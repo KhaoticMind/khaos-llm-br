@@ -1,0 +1,101 @@
+{
+  "name": "count_D2_k2fixed_post_prelude_lr6e3",
+  "notes": "Fase 2 COUNT D2_k2fixed (post_prelude, raw m=16 J=2, 4-fold, Muon LR=6e-3, FP8).",
+  "seed": 42,
+  "params": 22965476,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.07747,
+  "best_val_loss": 3.07855,
+  "best_val_ppl": 21.73,
+  "best_bpb": 1.0475,
+  "avg_tok_s": 109727.8,
+  "peak_vram_gib": 6.04,
+  "elapsed_seconds": 4001.6,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 3.83541,
+      "val_ppl": 46.31,
+      "bpb": 1.305
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.60016,
+      "val_ppl": 36.6,
+      "bpb": 1.225
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.48901,
+      "val_ppl": 32.75,
+      "bpb": 1.1872
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.421,
+      "val_ppl": 30.6,
+      "bpb": 1.164
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.37415,
+      "val_ppl": 29.2,
+      "bpb": 1.1481
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.33162,
+      "val_ppl": 27.98,
+      "bpb": 1.1336
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.28381,
+      "val_ppl": 26.68,
+      "bpb": 1.1173
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.24535,
+      "val_ppl": 25.67,
+      "bpb": 1.1043
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.2008,
+      "val_ppl": 24.55,
+      "bpb": 1.0891
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.16226,
+      "val_ppl": 23.62,
+      "bpb": 1.076
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.12857,
+      "val_ppl": 22.84,
+      "bpb": 1.0645
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.1008,
+      "val_ppl": 22.22,
+      "bpb": 1.0551
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.08287,
+      "val_ppl": 21.82,
+      "bpb": 1.049
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.07855,
+      "val_ppl": 21.73,
+      "bpb": 1.0475
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "name": "dense_16L_narrow_muon_fp8_lr6e3",
+  "notes": "Controle denso Llama 16L (ffn=576, kv_heads=1, 22.43M params, 0.80x KV-cache) com Muon LR=6.0e-03 (FP8 tensorwise).",
+  "params": 22425984,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.14964,
+  "best_val_loss": 3.16487,
+  "best_val_ppl": 23.69,
+  "best_bpb": 1.0769,
+  "avg_tok_s": 147013.0,
+  "peak_vram_gib": 3.88,
+  "elapsed_seconds": 3056.6,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.05834,
+      "val_ppl": 57.88,
+      "bpb": 1.3809
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.80229,
+      "val_ppl": 44.8,
+      "bpb": 1.2938
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.6331,
+      "val_ppl": 37.83,
+      "bpb": 1.2362
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.55387,
+      "val_ppl": 34.95,
+      "bpb": 1.2092
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.50033,
+      "val_ppl": 33.13,
+      "bpb": 1.191
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.44821,
+      "val_ppl": 31.44,
+      "bpb": 1.1733
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.39204,
+      "val_ppl": 29.73,
+      "bpb": 1.1542
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.34561,
+      "val_ppl": 28.38,
+      "bpb": 1.1384
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.30058,
+      "val_ppl": 27.13,
+      "bpb": 1.1231
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.25836,
+      "val_ppl": 26.01,
+      "bpb": 1.1087
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.21861,
+      "val_ppl": 24.99,
+      "bpb": 1.0952
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.187,
+      "val_ppl": 24.22,
+      "bpb": 1.0844
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.1679,
+      "val_ppl": 23.76,
+      "bpb": 1.0779
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.16487,
+      "val_ppl": 23.69,
+      "bpb": 1.0769
+    }
+  ]
+}

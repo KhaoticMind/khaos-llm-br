@@ -262,6 +262,7 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--mlp-dim", type=int, default=128)
     parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--seed", type=int, default=LAB_SEED, help="Seed do treino do preditor E2.")
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument(
         "--out-dir", type=Path, default=Path("experiments/routed_loop_E_depth_predictor")
@@ -275,9 +276,9 @@ def main() -> None:
 
     ks = (1, 2, 3, 4)
     k_cost_cpu = torch.tensor([k - 1 for k in ks], dtype=torch.float32)
-    torch.manual_seed(LAB_SEED)
+    torch.manual_seed(args.seed)
     if args.device.startswith("cuda"):
-        torch.cuda.manual_seed(LAB_SEED)
+        torch.cuda.manual_seed(args.seed)
 
     print(f"=== Variante E (Bayes-Optimal Gain Regressor + Class-Balanced) | {args.ckpt} ===")
     is_d2 = args.variant == "D2"
@@ -332,7 +333,7 @@ def main() -> None:
         f"batches ({total_train_toks:,} tokens)..."
     )
 
-    train_sampler = MemmapBatchSampler(LAB_TRAIN_BIN, LAB_SEQ_LEN, seed=LAB_SEED + 77)
+    train_sampler = MemmapBatchSampler(LAB_TRAIN_BIN, LAB_SEQ_LEN, seed=args.seed + 77)
     t0 = time.perf_counter()
     for step in range(1, args.train_batches + 1):
         x, y = train_sampler.next_batch(args.batch_size, device=args.device)
@@ -434,7 +435,7 @@ def main() -> None:
             chosen = (full_delta + lam * k_cost_cpu.view(1, -1)).argmin(dim=-1)
             oracle_idx = (val_losses + lam * k_cost_cpu.view(1, -1)).argmin(dim=-1)
             mlp_e = _summarize_choice(val_losses, chosen, ks, oracle_idx=oracle_idx)
-            rand_e = _eval_random_matched(val_losses, chosen, ks, seed=LAB_SEED + int(lam * 1000))
+            rand_e = _eval_random_matched(val_losses, chosen, ks, seed=args.seed + int(lam * 1000))
             conf_e = _eval_confidence_halting(val_losses, val_ent, ks, mlp_e["mean_k"])
             ora_e = _summarize_choice(val_losses, oracle_idx, ks)
 
@@ -478,7 +479,7 @@ def main() -> None:
     for cls_key in ("plugA_bal_ce", "plugB_bal_ce"):
         chosen = torch.cat(pred_cls[cls_key], dim=0)
         mlp_e = _summarize_choice(val_losses, chosen, ks, oracle_idx=oracle_05)
-        rand_e = _eval_random_matched(val_losses, chosen, ks, seed=LAB_SEED + 999)
+        rand_e = _eval_random_matched(val_losses, chosen, ks, seed=args.seed + 999)
         conf_e = _eval_confidence_halting(val_losses, val_ent, ks, mlp_e["mean_k"])
         d_rand = round(mlp_e["val_loss"] - rand_e["val_loss"], 5)
         d_conf = round(mlp_e["val_loss"] - conf_e["val_loss"], 5)

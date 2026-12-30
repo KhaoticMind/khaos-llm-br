@@ -24,7 +24,14 @@ import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from common import LAB_MAX_STEPS, LAB_MODEL_CFG, run_lab_experiment  # noqa: E402
+from common import (  # noqa: E402
+    LAB_MAX_LR,
+    LAB_MAX_STEPS,
+    LAB_MODEL_CFG,
+    LAB_SEED,
+    run_lab_experiment,
+    seed_everything,
+)
 
 from llama_khaos.model import LlamaConfig, RMSNorm, precompute_rope_cache  # noqa: E402
 from llama_khaos.model.attention import LlamaAttention  # noqa: E402
@@ -157,11 +164,16 @@ def main() -> None:
     parser.add_argument("--loops", type=int, default=2, help="Número de voltas k no miolo (2..4).")
     parser.add_argument("--fp8", action="store_true", help="Ativa FP8 (tensorwise) via torchao.")
     parser.add_argument("--muon", action="store_true", help="Usa Muon nas matrizes 2D internas.")
+    parser.add_argument("--lr", type=float, default=LAB_MAX_LR, help="LR máximo (ex.: 1e-3, 6e-3).")
+    parser.add_argument("--seed", type=int, default=LAB_SEED, help="Seed global.")
+    parser.add_argument("--exp-name", type=str, default=None, help="Nome explícito do experimento.")
     parser.add_argument("--max-steps", type=int, default=LAB_MAX_STEPS)
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--no-compile", action="store_true")
     args = parser.parse_args()
 
+    # Semeadura ANTES de instanciar o modelo para reprodutibilidade exata dos pesos iniciais
+    seed_everything(args.seed)
     model = LoopedLlamaForCausalLM(LAB_MODEL_CFG, num_prelude=2, num_coda=2, num_loops=args.loops)
     exp_name = f"looped_k{args.loops}"
     tags: list[str] = []
@@ -181,6 +193,12 @@ def main() -> None:
         tags.append("FP8 tensorwise")
     else:
         tags.append("bf16")
+    if abs(args.lr - LAB_MAX_LR) > 1e-12:
+        exp_name = f"{exp_name}_lr{args.lr:.0e}".replace("+", "")
+    if args.seed != LAB_SEED:
+        exp_name = f"{exp_name}_s{args.seed}"
+    if args.exp_name:
+        exp_name = args.exp_name
 
     run_lab_experiment(
         name=exp_name,
@@ -189,9 +207,12 @@ def main() -> None:
         compile_model=not args.no_compile,
         optimizer_type="muon" if args.muon else "adamw",
         max_steps=args.max_steps,
+        max_lr=args.lr,
+        min_lr=args.lr * 0.1,
+        seed=args.seed,
         notes=(
             f"Looped 2 + 6×{args.loops} + 2 = {model.logical_layers} camadas lógicas "
-            f"(RMSNorm próprio por volta, {', '.join(tags)})."
+            f"(RMSNorm próprio por volta, LR={args.lr:.1e}, {', '.join(tags)})."
         ),
     )
 

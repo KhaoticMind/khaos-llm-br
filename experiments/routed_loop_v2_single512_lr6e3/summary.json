@@ -1,0 +1,133 @@
+{
+  "name": "routed_loop_v2_single512_lr6e3",
+  "notes": "RoutedLoop variante D2 (adapters=1×512, train_k=(1, 2, 3, 4), x0=True, share_kv=True, universal_first=True, mixed_depth=True, depth_norm=True, lr=0.006, muon, FP8).",
+  "params": 22669410,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.12586,
+  "best_val_loss": 3.13563,
+  "best_val_ppl": 23.0,
+  "best_bpb": 1.0669,
+  "avg_tok_s": 92489.5,
+  "peak_vram_gib": 7.82,
+  "elapsed_seconds": 4762.8,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 4.01772,
+      "val_ppl": 55.57,
+      "bpb": 1.3671
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.71773,
+      "val_ppl": 41.17,
+      "bpb": 1.265
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.59471,
+      "val_ppl": 36.41,
+      "bpb": 1.2231
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.51775,
+      "val_ppl": 33.71,
+      "bpb": 1.1969
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.4641,
+      "val_ppl": 31.95,
+      "bpb": 1.1787
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.41313,
+      "val_ppl": 30.36,
+      "bpb": 1.1613
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.36416,
+      "val_ppl": 28.91,
+      "bpb": 1.1447
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.32056,
+      "val_ppl": 27.68,
+      "bpb": 1.1298
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.26918,
+      "val_ppl": 26.29,
+      "bpb": 1.1124
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.22658,
+      "val_ppl": 25.19,
+      "bpb": 1.0979
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.18724,
+      "val_ppl": 24.22,
+      "bpb": 1.0845
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.15817,
+      "val_ppl": 23.53,
+      "bpb": 1.0746
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.14014,
+      "val_ppl": 23.11,
+      "bpb": 1.0685
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.13563,
+      "val_ppl": 23.0,
+      "bpb": 1.0669
+    }
+  ],
+  "multi_k_eval_precision": "bf16",
+  "multi_k_eval": {
+    "k=1": {
+      "val_loss": 3.15533,
+      "val_ppl": 23.46,
+      "bpb": 1.0736
+    },
+    "k=2": {
+      "val_loss": 3.13199,
+      "val_ppl": 22.92,
+      "bpb": 1.0657
+    },
+    "k=3": {
+      "val_loss": 3.13372,
+      "val_ppl": 22.96,
+      "bpb": 1.0663
+    },
+    "k=4": {
+      "val_loss": 3.14002,
+      "val_ppl": 23.1,
+      "bpb": 1.0684
+    },
+    "k=6": {
+      "val_loss": 3.16388,
+      "val_ppl": 23.66,
+      "bpb": 1.0765
+    },
+    "k=8": {
+      "val_loss": 3.21625,
+      "val_ppl": 24.93,
+      "bpb": 1.0944
+    }
+  }
+}

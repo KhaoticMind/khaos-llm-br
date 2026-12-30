@@ -1,0 +1,100 @@
+{
+  "name": "looped_k2_muon_fp8_lr6e3",
+  "notes": "Looped 2 + 6×2 + 2 = 16 camadas lógicas (RMSNorm próprio por volta, LR=6.0e-03, Muon, FP8 tensorwise).",
+  "params": 22032768,
+  "max_steps": 6700,
+  "tokens_seen": 439091200,
+  "final_train_loss": 3.11277,
+  "best_val_loss": 3.13021,
+  "best_val_ppl": 22.88,
+  "best_bpb": 1.0651,
+  "avg_tok_s": 132333.0,
+  "peak_vram_gib": 4.31,
+  "elapsed_seconds": 3350.1,
+  "val_history": [
+    {
+      "step": 500,
+      "val_loss": 3.98402,
+      "val_ppl": 53.73,
+      "bpb": 1.3556
+    },
+    {
+      "step": 1000,
+      "val_loss": 3.71422,
+      "val_ppl": 41.03,
+      "bpb": 1.2638
+    },
+    {
+      "step": 1500,
+      "val_loss": 3.59661,
+      "val_ppl": 36.47,
+      "bpb": 1.2238
+    },
+    {
+      "step": 2000,
+      "val_loss": 3.52371,
+      "val_ppl": 33.91,
+      "bpb": 1.199
+    },
+    {
+      "step": 2500,
+      "val_loss": 3.45927,
+      "val_ppl": 31.79,
+      "bpb": 1.177
+    },
+    {
+      "step": 3000,
+      "val_loss": 3.41499,
+      "val_ppl": 30.42,
+      "bpb": 1.162
+    },
+    {
+      "step": 3500,
+      "val_loss": 3.35948,
+      "val_ppl": 28.77,
+      "bpb": 1.1431
+    },
+    {
+      "step": 4000,
+      "val_loss": 3.31139,
+      "val_ppl": 27.42,
+      "bpb": 1.1267
+    },
+    {
+      "step": 4500,
+      "val_loss": 3.26758,
+      "val_ppl": 26.25,
+      "bpb": 1.1118
+    },
+    {
+      "step": 5000,
+      "val_loss": 3.22236,
+      "val_ppl": 25.09,
+      "bpb": 1.0964
+    },
+    {
+      "step": 5500,
+      "val_loss": 3.18445,
+      "val_ppl": 24.15,
+      "bpb": 1.0835
+    },
+    {
+      "step": 6000,
+      "val_loss": 3.15482,
+      "val_ppl": 23.45,
+      "bpb": 1.0735
+    },
+    {
+      "step": 6500,
+      "val_loss": 3.13346,
+      "val_ppl": 22.95,
+      "bpb": 1.0662
+    },
+    {
+      "step": 6700,
+      "val_loss": 3.13021,
+      "val_ppl": 22.88,
+      "bpb": 1.0651
+    }
+  ]
+}

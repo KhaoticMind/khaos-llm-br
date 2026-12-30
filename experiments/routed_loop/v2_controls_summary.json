@@ -1,0 +1,165 @@
+{
+  "phase": "khaos_v2_audit_controls",
+  "models": {
+    "dense_16L_narrow_lr6e3": {
+      "exp_name": "dense_16L_narrow_muon_fp8_lr6e3",
+      "params": 22425984,
+      "best_val_loss": 3.16487,
+      "best_val_ppl": 23.69,
+      "best_bpb": 1.0769,
+      "avg_tok_s": 147013.0,
+      "peak_vram_gib": 3.88,
+      "elapsed_seconds": 3056.6,
+      "pt_benchmarks": {
+        "fixed": {
+          "calame_pt": {
+            "n": 2076,
+            "em_pct": 36.37,
+            "last_word_nll": 3.4151,
+            "last_word_ppl": 30.42,
+            "last_tok_nll": 2.5249,
+            "bpb": 0.9741
+          },
+          "arc_pt": {
+            "n": 1170,
+            "acc_pct": 18.8,
+            "acc_norm_pct": 24.96,
+            "acc_pmi_pct": 21.97
+          },
+          "hellaswag_pt": {
+            "n": 1000,
+            "acc_pct": 25.3,
+            "acc_norm_pct": 25.8,
+            "acc_pmi_pct": 29.5
+          },
+          "assin2_rte": {
+            "n": 2448,
+            "acc_pct": 51.84,
+            "macro_f1_pct": 39.85,
+            "acc_pmi_pct": 50.98,
+            "macro_f1_pmi_pct": 36.14
+          },
+          "elapsed_s": 15.9
+        }
+      },
+      "wall_min_step": 51.3
+    },
+    "looped_k2_lr6e3": {
+      "exp_name": "looped_k2_muon_fp8_lr6e3",
+      "params": 22032768,
+      "best_val_loss": 3.13021,
+      "best_val_ppl": 22.88,
+      "best_bpb": 1.0651,
+      "avg_tok_s": 132333.0,
+      "peak_vram_gib": 4.31,
+      "elapsed_seconds": 3350.1,
+      "pt_benchmarks": {
+        "k=2": {
+          "calame_pt": {
+            "n": 2076,
+            "em_pct": 37.86,
+            "last_word_nll": 3.342,
+            "last_word_ppl": 28.27,
+            "last_tok_nll": 2.4708,
+            "bpb": 0.9645
+          },
+          "arc_pt": {
+            "n": 1170,
+            "acc_pct": 20.51,
+            "acc_norm_pct": 24.1,
+            "acc_pmi_pct": 23.33
+          },
+          "hellaswag_pt": {
+            "n": 1000,
+            "acc_pct": 25.3,
+            "acc_norm_pct": 25.4,
+            "acc_pmi_pct": 29.4
+          },
+          "assin2_rte": {
+            "n": 2448,
+            "acc_pct": 50.61,
+            "macro_f1_pct": 36.15,
+            "acc_pmi_pct": 56.29,
+            "macro_f1_pmi_pct": 53.25
+          },
+          "elapsed_s": 16.2
+        }
+      },
+      "wall_min_step": 56.2
+    },
+    "D2_single512_k2fixed_lr6e3": {
+      "exp_name": "routed_loop_v2_single512_k2fixed_lr6e3",
+      "params": 22669410,
+      "best_val_loss": 3.12562,
+      "best_val_ppl": 22.77,
+      "best_bpb": 1.0635,
+      "avg_tok_s": 113348.3,
+      "peak_vram_gib": 5.9,
+      "elapsed_seconds": 3899.1,
+      "pt_benchmarks": {
+        "k=1": {
+          "calame_pt": {
+            "n": 2076,
+            "em_pct": 19.94,
+            "last_word_nll": 4.8346,
+            "last_word_ppl": 125.79,
+            "last_tok_nll": 3.5743,
+            "bpb": 1.1092
+          },
+          "arc_pt": {
+            "n": 1170,
+            "acc_pct": 19.74,
+            "acc_norm_pct": 23.5,
+            "acc_pmi_pct": 22.39
+          },
+          "hellaswag_pt": {
+            "n": 1000,
+            "acc_pct": 25.4,
+            "acc_norm_pct": 25.0,
+            "acc_pmi_pct": 28.1
+          },
+          "assin2_rte": {
+            "n": 2448,
+            "acc_pct": 50.0,
+            "macro_f1_pct": 33.33,
+            "acc_pmi_pct": 50.0,
+            "macro_f1_pmi_pct": 33.33
+          },
+          "elapsed_s": 15.6
+        },
+        "k=2": {
+          "calame_pt": {
+            "n": 2076,
+            "em_pct": 38.87,
+            "last_word_nll": 3.3045,
+            "last_word_ppl": 27.24,
+            "last_tok_nll": 2.4431,
+            "bpb": 0.9579
+          },
+          "arc_pt": {
+            "n": 1170,
+            "acc_pct": 18.8,
+            "acc_norm_pct": 23.59,
+            "acc_pmi_pct": 22.74
+          },
+          "hellaswag_pt": {
+            "n": 1000,
+            "acc_pct": 24.6,
+            "acc_norm_pct": 25.0,
+            "acc_pmi_pct": 28.5
+          },
+          "assin2_rte": {
+            "n": 2448,
+            "acc_pct": 50.49,
+            "macro_f1_pct": 34.48,
+            "acc_pmi_pct": 53.35,
+            "macro_f1_pmi_pct": 40.49
+          },
+          "elapsed_s": 10.4
+        }
+      },
+      "wall_min_step": 65.8
+    }
+  },
+  "joint_eval_path": "experiments/routed_loop/joint_eval_results.json"
+}

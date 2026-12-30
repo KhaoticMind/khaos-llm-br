@@ -28,7 +28,7 @@ def repeat_kv(x: torch.Tensor, num_groups: int) -> torch.Tensor:
     batch, num_kv_heads, seq_len, head_dim = x.shape
     # Ex. com 4 cabeças KV e 3 grupos: [h0, h1, h2, h3] -> [h0,h0,h0, h1,h1,h1, h2,h2,h2, h3,h3,h3]
     x = x[:, :, None, :, :].expand(batch, num_kv_heads, num_groups, seq_len, head_dim)
-    return x.reshape(batch, num_kv_heads * num_groups, seq_len, head_dim)
+    return x.reshape(batch, num_kv_heads * num_groups, seq_len, head_dim).contiguous()
 
 
 class LlamaAttention(nn.Module):
