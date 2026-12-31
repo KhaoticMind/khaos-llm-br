@@ -107,6 +107,21 @@ def _get_lib() -> ctypes.CDLL:
     ]
     lib.count_lookup_batch.restype = None
 
+    lib.count_lookup_last.argtypes = [
+        ctypes.c_void_p,
+        u16_p,
+        ctypes.c_int64,
+        u16_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_float,
+        u16_p,
+        f32_p,
+        f32_p,
+        u8_p,
+    ]
+    lib.count_lookup_last.restype = None
+
     lib.count_diag_batch.argtypes = [
         ctypes.c_void_p,
         u16_p,
@@ -200,6 +215,16 @@ class CountTable:
         """Tamanho em MiB dos vetores persistentes (keys + counts + tok_ids + probs)."""
         nbytes = self.num_keys * (8 + 4 + 2 * self.top_m + self.top_m)
         return nbytes / (1024 * 1024)
+
+    @property
+    def total_ram_mib(self) -> float:
+        """Tamanho total em RAM em MiB (vetores + índice hash open-addressing)."""
+        cap = 16
+        while cap < self.num_keys * 2:
+            cap <<= 1
+        ht_bytes = cap * (8 + 4)  # uint64 ht_keys + int32 ht_idx
+        payload_bytes = self.num_keys * (8 + 4 + 2 * self.top_m + self.top_m)
+        return (payload_bytes + ht_bytes) / (1024 * 1024)
 
     @classmethod
     def build(
@@ -300,6 +325,38 @@ class CountTable:
             arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
             int(bsz),
             int(seq_len),
+            self.raw_to_canon.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
+            int(self.max_order),
+            int(top_j),
+            float(backoff_alpha),
+            out_tok_ids.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
+            out_weights.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            out_log_cnt.ctypes.data_as(ctypes.POINTER(ctypes.c_float)),
+            out_orders.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+        )
+        return out_tok_ids, out_weights, out_log_cnt, out_orders
+
+    def lookup_last(
+        self,
+        ctx_u16: np.ndarray,
+        *,
+        top_j: int = 2,
+        backoff_alpha: float = 0.4,
+        buffers: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Consulta 1 única posição (último token de `ctx_u16`, 1D) para decode token-a-token."""
+        arr = np.ascontiguousarray(ctx_u16, dtype=np.uint16).reshape(-1)
+        if buffers is None:
+            out_tok_ids = np.empty((1, 1, top_j, self.top_m), dtype=np.uint16)
+            out_weights = np.empty((1, 1, top_j, self.top_m), dtype=np.float32)
+            out_log_cnt = np.empty((1, 1, top_j), dtype=np.float32)
+            out_orders = np.empty((1, 1, top_j), dtype=np.uint8)
+        else:
+            out_tok_ids, out_weights, out_log_cnt, out_orders = buffers
+        self._lib.count_lookup_last(
+            self._handle,
+            arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
+            int(arr.size),
             self.raw_to_canon.ctypes.data_as(ctypes.POINTER(ctypes.c_uint16)),
             int(self.max_order),
             int(top_j),

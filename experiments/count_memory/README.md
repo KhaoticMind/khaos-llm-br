@@ -119,9 +119,62 @@ Protocolo limpo: separador real `EOS = 1` (`<|end_of_text|>`), agrupamento pela 
 - No contraste direto no `SciELO` com backoff, `count_D2_k2fixed` fica `−0,00369 [−0,00733; −0,00003]` nat abaixo de `count_D2_elastic (k=2)`.
 - Ajustar `log_cnt` por `ln(600M / 66.556.105)` deu ganho marginal (`−0,0010` a `−0,0041` nat), bem menor que o backoff por ordem.
 
-### 5. Ressalvas Metodológicas & Próximos Passos Antes de Escalar (`100M` / `Khaos-v2`)
+### 5. Etapa A — Benchmark Real de Inferência Token a Token + `COUNT + E2` ([`bench_inference_latency.py`](bench_inference_latency.py))
 
-1. **Semente única (`seed=42`):** os ICs acima medem variação entre janelas/artigos com pesos fixos. Fechar o Mini-Lab `22M` com **3 seeds pareadas** (`D2_k2fixed` com/sem `COUNT` e `dense_16L`) com precisão FP8/TF32 idêntica (`loop_entry` alinhado).
-2. **Latência real de inferência token a token:** medir prefill + decode (`lookup CPU → cópia CPU→GPU → embedding_bag + gate`, KV-cache, RAM real `~162 MiB/tabela`, latência p50/p95) e suporte a `k_per_token` (`COUNT + E2`) antes de decidir entre `k2fixed` e `elastic`.
-3. **Dependência do cartucho (`off`):** `table_dropout = 0,15` ainda deixa perda de `+0,053` a `+0,058` nat em modo `off`; testar dropout maior ou crescente se o uso sem tabela for requisito.
-4. **Higiene técnica para multi-seed / `100M`:** usar `EOS = 1` em [`build_folds.py`](build_folds.py), guardar `start + seq_len` na seleção de quadrante do `KFoldCountPrefetcher`, validar hashes nos caches, checar contaminação do `CALAME-PT` contra `train.bin` e remover o limite fixo de `16.384` IDs em [`_count_engine.cpp`](_count_engine.cpp).
+Dados completos em [`inference_latency_results.json`](inference_latency_results.json) (`bs = 1`, `bf16` eager na RTX 5060 Ti, KV-cache estático, `32` janelas limpas de `fresh_clean_257` × `192` tokens em `ctx = 256` e `ctx = 768`). Paridade bit a bit de `count_lookup_last` e paridade `FP32` do motor incremental vs. forward em lote confirmadas (`max_abs_diff ≤ 1,72e-5`, incluindo `k_per_token` misto).
+
+| Modelo / Política (`ctx = 256` \| `ctx = 768`) | `k̄` (`256` \| `768`) | Decode `mean` (`ms/tok`) | `p50` / `p95` (`ctx=768`, `ms`) | `tok/s` (`256` \| `768`) | Prefill (`ms`, `768`) | KV-cache (`768`) | RAM tabela | `NLL` (`256` \| `768`) ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `dense_10L` | `1,00 \| 1,00` | `5,69 \| 5,71` | `5,69 / 5,83` | `175,8 \| 175,2` | `6,17` | `4,71 MB` | `0 MB` | `3,2721 \| 3,1081` |
+| `dense_16L` | `1,00 \| 1,00` | `9,03 \| 9,05` | `8,97 / 9,60` | `110,8 \| 110,5` | `9,67` | `7,53 MB` | `0 MB` | `3,2096 \| 3,0327` |
+| `D2_k2fixed` (`pre=1`) | `2,00 \| 2,00` | `9,52 \| 9,63` | `9,53 / 10,17` | `105,1 \| 103,9` | `6,87` | `4,71 MB` | `0 MB` | `3,2244 \| 3,0496` |
+| `D2_elastic + E2 (λ=0,02)` | `1,56 \| 1,53` | `8,28 \| 8,18` | `9,62 / 9,79` | `120,7 \| 122,3` | `6,77` | `4,71 MB` | `0 MB` | `3,2396 \| 3,0893` |
+| **`count_10L_post_prelude`** | `1,00 \| 1,00` | **`6,45 \| 6,47`** | **`6,41 / 6,84`** | **`155,1 \| 154,6`** | `7,53` | `4,71 MB` | `162,4 MiB` | `3,2109 \| 3,0533` |
+| `count_D2_elastic` (`k=1, pre=1`) | `1,00 \| 1,00` | `7,05 \| 7,10` | `7,00 / 7,50` | `141,9 \| 140,8` | `8,23` | `4,71 MB` | `162,4 MiB` | `3,2126 \| 3,0572` |
+| **`count_D2_elastic + E2 (λ=0,02)`** | `1,36 \| 1,38` | **`8,53 \| 8,47`** | `7,21 / 10,61` | **`117,3 \| 118,1`** | `7,93` | `4,71 MB` | `162,4 MiB` | `3,2045 \| 3,0434` |
+| `count_D2_elastic` (`k=2, pre=1`) | `2,00 \| 2,00` | `10,29 \| 10,41` | `10,27 / 10,96` | `97,2 \| 96,1` | `8,02` | `4,71 MB` | `162,4 MiB` | `3,1954 \| 3,0357` |
+| **`count_D2_k2fixed` (`pre=1`)** | `2,00 \| 2,00` | `10,41 \| 10,31` | `10,25 / 10,50` | `96,1 \| 97,0` | `7,96` | `4,71 MB` | `162,4 MiB` | **`3,1854 \| 3,0208`** |
+| **`count_D2_k2fixed` (`pre=2`)** | `2,00 \| 2,00` | `10,39 \| 10,38` | `10,26 / 11,00` | `96,3 \| 96,3` | `11,46` | `4,71 MB` | `162,4 MiB` | **`3,1852 \| 3,0188`** |
+
+*Breakdown e leitura prática:*
+- **Custo CPU + transferência é mínimo:** o lookup C++ (`count_lookup_last`) leva **`0,026 ms/tok`** (`26 μs`) e a cópia H2D leva **`0,041 ms/tok`** (`41 μs`), somando **`0,067 ms/tok`**. O restante do overhead de `~0,70–0,80 ms/tok` (`count_10L` vs. `10L` e `count_D2` vs. `D2`) vem do lançamento de kernels Python/eager do `CountFusionModule` (`embedding_bag` + 3 `RMSNorm` + 2 `Linear`) em `bs=1` sem CUDA Graph.
+- **Três pontos claros na fronteira Pareto (`1,0×` KV-cache, `162,4 MiB` RAM de tabela):**
+  1. **`count_10L_post_prelude` (velocidade):** **`155 tok/s`** (**`1,40×` mais rápido que `dense_16L`**) com qualidade quase igual ao `16L` em `ctx=256` (`3,2109` vs `3,2096`) e `37,5%` menos KV-cache.
+  2. **`count_D2_elastic + E2 (λ=0,02)` (equilíbrio adaptativo):** **`117–118 tok/s`** (`1,06–1,07×` sobre `dense_16L`, `1,21–1,23×` sobre `count_D2 k=2`), vencendo `RAND` e `LIN` em `ctx=768` (`−0,00583 [−0,0107; −0,0016]` vs `RAND`, `64,1%` do ganho `k1→k2` preservado; em `ctx=256` o `Δ` vs `RAND` foi `−0,00320 [−0,0067; +0,0002]`, pois o `COUNT` estreitou o gap `k1→k2`).
+  3. **`count_D2_k2fixed` (qualidade máxima):** melhor NLL em ambos os contextos (`3,1852 / 3,0188`), `37,5%` menos KV-cache e `27%` menos pesos GPU que `dense_16L`, ao custo de `~14%` mais latência por token em modo eager (`10,3–10,4 ms` vs `9,0 ms`).
+
+### 6. Etapa B — Fechamento do Mini-Lab `22M` com 3 Seeds Pareadas ([`run_multiseed_minilab.py`](run_multiseed_minilab.py))
+
+Bateria controlada de **3 seeds inéditas pareadas (`101`, `202`, `303`)** comparando os 3 finalistas (`dense_16L`, `D2_k2fixed`, `count_D2_k2fixed`) sob **condições 100% idênticas**: separador real `EOS=1` com cache hash-verificado, amostrador estritamente contido em cada quadrante (0 cruzamentos de fronteira), sequência exata de lotes compartilhada dentro de cada seed, `FP8` alinhado inclusive em `loop_entry`, `TF32` ativo e mesma seleção de `best.pt`. Dados completos em [`multiseed_minilab_results.json`](multiseed_minilab_results.json).
+
+- **Auditoria de contaminação do `CALAME-PT` vs. `train.bin` (`2,21B` tokens):** **`0 / 1.861` (`0,0%`)** em 32-gramas; `15 / 2.046` (`0,733%`) em 16-gramas.
+- **Novo teste por documento (`doc_heldout_200`):** `200` documentos inteiros de `val.bin` (delimitados por `EOS=1`), disjuntos de `orig_w` e `fresh_w`, com `0` 32-gramas em `train.bin`.
+
+#### Resultados Agregados nas 3 Seeds Pareadas (`média ± desvio-padrão`, `FP32`)
+
+| Métrica / Split | `D2_k2fixed` (`22,67M`, `1,0×` KV) | `dense_16L` (`31,47M`, `1,6×` KV) | `dense_16L + interp.` *(congelado)* | **`count_D2_k2fixed`** (`22,97M`, `1,0×` KV) | `Δ` `COUNT − 16L` *(por seed)* | `Δ` `COUNT − 16L_interp` *(por seed)* |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`fresh_clean_257` ↓** | `3,23107 ± 0,00362` | `3,20730 ± 0,00198` | `3,20036 ± 0,00205` | **`3,19410 ± 0,00054`** | **`−0,01320 ± 0,00252`** *(3/3)* | **`−0,00627 ± 0,00260`** *(3/3)* |
+| **`doc_heldout_200` ↓** | `3,21552 ± 0,00170` | `3,19245 ± 0,00287` | `3,18394 ± 0,00276` | **`3,17581 ± 0,00152`** | **`−0,01664 ± 0,00350`** *(3/3)* | **`−0,00813 ± 0,00340`** *(3/3)* |
+| **`CALAME-PT` `EM` ↑** | `38,60% ± 0,85%` | `38,73% ± 0,49%` | — | **`39,74% ± 0,67%`** | `+1,01 pp` *(3/3)* | — |
+| **`CALAME-PT` `PPL` ↓** | `27,54 ± 0,76` | `26,39 ± 0,62` | — | **`25,00 ± 0,35`** | **`−1,39 PPL`** *(3/3)* | — |
+| **`CALAME-PT` `BPB` ↓** | `0,9580 ± 0,0002` | `0,9544 ± 0,0008` | — | **`0,9458 ± 0,0016`** | **`−0,0086 BPB`** *(3/3)* | — |
+| **`SciELO_clean` (bo) ↓** | `3,01951 ± 0,00257`\*\* | `3,08298 ± 0,00325`\*\*\* | **`3,00551 ± 0,00133`** | `3,01264 ± 0,00642` | `−0,07034` *(vs 16L puro)* | `+0,00714 ± 0,00729` *(16L+i vence 2/3)* |
+
+*\*`count_D2_k2fixed (off)` = `3,28719 ± 0,00183` em `fresh_clean_257` (`+0,05612` acima de `D2_k2fixed`). \*\*`D2_k2fixed + frozen_interp(bo)`; `count_D2_k2fixed(bo)` vence `D2_k2fixed + interp(bo)` nas 3/3 seeds (`−0,00686 ± 0,00410`). \*\*\*`dense_16L` puro sem cartucho.*
+
+#### Detalhamento por Seed (`fresh_clean_257` / `doc_heldout_200` / `CALAME PPL`)
+
+| Seed | `D2_k2fixed` | `dense_16L` | `dense_16L + interp` | **`count_D2_k2fixed` (`on`)** | `Δ` vs. `D2` (`f257` / `doc200`) | `Δ` vs. `16L_interp` (`f257` / `doc200`) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`101`** | `3,22791 / 3,21384 / 27,64` | `3,20921 / 3,19466 / 26,97` | `3,20242 / 3,18607` | **`3,19357 / 3,17430 / 25,05`** | `−0,03434 / −0,03953` | **`−0,00885 / −0,01177`** |
+| **`202`** | `3,23503 / 3,21724 / 26,73` | `3,20526 / 3,18920 / 25,74` | `3,19831 / 3,18082` | **`3,19465 / 3,17578 / 24,63`** | `−0,04037 / −0,04145` | **`−0,00365 / −0,00504`** |
+| **`303`** | `3,23028 / 3,21550 / 28,25` | `3,20742 / 3,19349 / 26,47` | `3,20036 / 3,18493` | **`3,19406 / 3,17733 / 25,33`** | `−0,03622 / −0,03816` | **`−0,00629 / −0,00760`** |
+
+- **Custo de treino alinhado (`FP8 + TF32`):** `dense_16L` = `56,8 min` (`128,8k tok/s`, `4,42 GiB`); `D2_k2fixed` = `64,4 min` (`113,7k tok/s`, `5,90 GiB`); `count_D2_k2fixed` = **`65,9 min`** (`111,0k tok/s`, `5,99 GiB` — apenas `+2,3%` de tempo e `+90 MiB` de VRAM sobre `D2_k2fixed`).
+
+### 7. Veredito Consolidado do Mini-Lab `22M` & Próximos Passos
+
+1. **Critério decisivo superado em português geral (`3/3` seeds):** com `FP8`/`TF32`, `EOS=1` e amostragem 100% pareados, `count_D2_k2fixed` (`22,97M`, `1,0×` KV) superou `D2_k2fixed`, `dense_16L` **e até `dense_16L + interpolação normalizada`** em **todas as 3 seeds** tanto em `fresh_clean_257` (`−0,00627 ± 0,00260`), quanto no teste inédito por documento `doc_heldout_200` (`−0,00813 ± 0,00340`), e venceu nas 3 métricas do `CALAME-PT` (`EM +1,01 pp`, `PPL −1,39`, `BPB −0,0086`, com `0,0%` de contaminação de 32-gramas).
+2. **Leitura honesta de troca de domínio (`SciELO_clean`):** `count_D2_k2fixed` vence `D2_k2fixed + interp` nas 3/3 seeds (`−0,00686 ± 0,00410`), mas quando se dá a mesma interpolação normalizada (`resid_to_lm`, `λ=0,15`) ao `dense_16L` maior (`31,47M`), o `16L + interp` fica ligeiramente à frente na média das 3 seeds (`3,00551` vs `3,01264`, com maior variância entre seeds no `COUNT` fora de domínio).
+3. **Fronteira prática para a `Khaos-v2`:** a linha `COUNT (post_prelude, raw m=16)` está validada em `22M` como principal candidata arquitetural (em combinação com `D2_k2fixed` para máxima qualidade/`1,0×` KV, `D2_elastic + E2` para equilíbrio adaptativo a `118 tok/s`, ou `dense + COUNT` para máxima velocidade a `155 tok/s`). Antes de comprometer um treino longo em `100M+`, vale rodar um piloto intermediário de transferência de escala (ex.: `~50–60M`) e testar `table_dropout` maior se o modo `off` sem tabela for requisito de produto.

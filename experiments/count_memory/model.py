@@ -207,6 +207,7 @@ class CountRoutedLoopLlamaForCausalLM(nn.Module):
         labels: torch.Tensor | None = None,
         *,
         num_loops: int | None = None,
+        k_per_token: torch.Tensor | None = None,
         count_pack: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor] | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
         m = self.routed
@@ -225,9 +226,12 @@ class CountRoutedLoopLlamaForCausalLM(nn.Module):
         if self.injection == "post_prelude":
             x = self.count_fusion(x, lm_w, count_pack)
 
-        # Lógica 100% idêntica a `RoutedLoopLlamaForCausalLM.forward`!
+        # Lógica 100% idêntica a `RoutedLoopLlamaForCausalLM.forward` (inclui `k_per_token`)!
         k_tensor: torch.Tensor | None = None
-        if num_loops is not None:
+        if k_per_token is not None:
+            k_tensor = k_per_token.to(device=x.device, dtype=torch.long)
+            k_max = int(k_tensor.max().item())
+        elif num_loops is not None:
             k_max = num_loops
             if m.universal_first_loop or m.use_depth_norm:
                 k_tensor = torch.full((bsz, seq_len), k_max, dtype=torch.long, device=x.device)

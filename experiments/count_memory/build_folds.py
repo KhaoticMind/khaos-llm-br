@@ -13,6 +13,8 @@ Retomável: pula arquivos `.npz` já salvos em `.cache/count_memory/tables/`.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
 import time
 from pathlib import Path
@@ -34,22 +36,66 @@ PER_QUAD_FOLD_TOKS = 200_000_000  # 3 * 200M = 600M tok por fold
 PER_QUAD_FULL_TOKS = 150_000_000  # 4 * 150M = 600M tok (mesma escala de contagens!)
 
 
-def build_all_tables() -> dict[str, Path]:
+def _file_fingerprint(path: Path, sample_bytes: int = 1_048_576) -> dict:
+    """Fingerprint rápido (tamanho + SHA-256 do 1º e último MiB) para validar caches."""
+    st = path.stat()
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        h.update(f.read(sample_bytes))
+        if st.st_size > sample_bytes:
+            f.seek(max(0, st.st_size - sample_bytes))
+            h.update(f.read(sample_bytes))
+    return {"size": st.st_size, "sha256_head_tail": h.hexdigest()[:16]}
+
+
+def _cache_valid(npz_path: Path, expected_meta: dict) -> bool:
+    meta_path = npz_path.with_suffix(".meta.json")
+    if not npz_path.exists() or not meta_path.exists():
+        return False
+    try:
+        saved = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return saved == expected_meta
+
+
+def _write_meta(npz_path: Path, meta: dict) -> None:
+    npz_path.with_suffix(".meta.json").write_text(
+        json.dumps(meta, indent=2, sort_keys=True), encoding="utf-8"
+    )
+
+
+def build_all_tables(*, use_eos1: bool = False) -> dict[str, Path]:
     TABLES_DIR.mkdir(parents=True, exist_ok=True)
     tok = Tokenizer.from_file(str(LAB_TOKENIZER_PATH))
     cmap = build_identity_map(tok.get_vocab_size())
+    eos_id = tok.token_to_id("<|end_of_text|>") if use_eos1 else 0
+    if eos_id is None:
+        eos_id = 1 if use_eos1 else 0
+    suffix = "eos1_raw_m16" if use_eos1 else "raw_m16"
 
     train_mm = np.memmap(LAB_TRAIN_BIN, dtype=np.uint16, mode="r")
     n_tr = len(train_mm)
     q_len = n_tr // NUM_FOLDS
+    base_meta = {
+        "train_bin": _file_fingerprint(LAB_TRAIN_BIN),
+        "tokenizer": _file_fingerprint(LAB_TOKENIZER_PATH),
+        "eos_id": int(eos_id),
+        "max_order": 4,
+        "top_m": 16,
+        "min_count": 10,
+        "max_keys": 2_000_000,
+        "num_folds": NUM_FOLDS,
+    }
 
     paths: dict[str, Path] = {}
 
     # 1) 4 folds disjuntos para treino sem vazamento (0% sobreposição com o quadrante excluído)
     for q in range(NUM_FOLDS):
-        out = TABLES_DIR / f"train_fold{q}_raw_m16.npz"
+        out = TABLES_DIR / f"train_fold{q}_{suffix}.npz"
         paths[f"fold{q}"] = out
-        if out.exists():
+        fold_meta = {**base_meta, "kind": f"fold{q}", "per_quad_toks": PER_QUAD_FOLD_TOKS}
+        if (use_eos1 and _cache_valid(out, fold_meta)) or ((not use_eos1) and out.exists()):
             print(f"  [cache] {out.name}", flush=True)
             continue
         t0 = time.perf_counter()
@@ -61,8 +107,8 @@ def build_all_tables() -> dict[str, Path]:
             for o in range(NUM_FOLDS)
             if o != q
         ]
-        # Separadores EOS (id=0) entre quadrantes evitam n-gramas artificiais na emenda
-        sep = np.zeros(8, dtype=np.uint16)
+        # Separadores EOS entre quadrantes evitam n-gramas artificiais na emenda
+        sep = np.full(8, int(eos_id), dtype=np.uint16)
         buf = np.concatenate([chunks[0], sep, chunks[1], sep, chunks[2]])
         tbl = CountTable.build(
             buf,
@@ -75,20 +121,22 @@ def build_all_tables() -> dict[str, Path]:
             num_shards=8,
         )
         tbl.save(out)
+        _write_meta(out, fold_meta)
         print(
-            f"  [OK] {out.name} | {tbl.num_keys:,} keys | {tbl.payload_mib:.1f} MiB | "
+            f"  [OK] {out.name} | {tbl.num_keys:,} keys | {tbl.total_ram_mib:.1f} MiB RAM | "
             f"{time.perf_counter() - t0:.1f}s",
             flush=True,
         )
 
     # 2) Tabela full_600m para validação/teste (mesma escala de 600M tokens dos folds!)
-    out_full = TABLES_DIR / "train_full600m_raw_m16.npz"
+    out_full = TABLES_DIR / f"train_full600m_{suffix}.npz"
     paths["full"] = out_full
-    if out_full.exists():
+    full_meta = {**base_meta, "kind": "full600m", "per_quad_toks": PER_QUAD_FULL_TOKS}
+    if (use_eos1 and _cache_valid(out_full, full_meta)) or ((not use_eos1) and out_full.exists()):
         print(f"  [cache] {out_full.name}", flush=True)
     else:
         t0 = time.perf_counter()
-        sep = np.zeros(8, dtype=np.uint16)
+        sep = np.full(8, int(eos_id), dtype=np.uint16)
         parts: list[np.ndarray] = []
         for o in range(NUM_FOLDS):
             if o > 0:
@@ -108,8 +156,9 @@ def build_all_tables() -> dict[str, Path]:
             num_shards=8,
         )
         tbl.save(out_full)
+        _write_meta(out_full, full_meta)
         print(
-            f"  [OK] {out_full.name} | {tbl.num_keys:,} keys | {tbl.payload_mib:.1f} MiB | "
+            f"  [OK] {out_full.name} | {tbl.num_keys:,} keys | {tbl.total_ram_mib:.1f} MiB RAM | "
             f"{time.perf_counter() - t0:.1f}s",
             flush=True,
         )
@@ -119,7 +168,7 @@ def build_all_tables() -> dict[str, Path]:
     paths["scielo"] = out_sci
     if out_sci.exists():
         print(f"  [cache] {out_sci.name}", flush=True)
-    else:
+    elif (CACHE_DIR / "scielo_cartridge_train.npy").exists():
         t0 = time.perf_counter()
         sci_toks = np.load(CACHE_DIR / "scielo_cartridge_train.npy")
         tbl_sci = CountTable.build(

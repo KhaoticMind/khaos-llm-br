@@ -125,16 +125,20 @@ void* count_build_table(
     // Processa cada ordem separadamente para manter o pico de RAM baixo (< 2 GiB)
     for (int order = 1; order <= max_order; ++order) {
         if (order == 1) {
-            // Caminho O(N) exato para unigrama (order=1): máximo 16.384 chaves canônicas!
-            // Usa array esparso por chave canônica em vez de ordenar 500M..2B pares.
+            // Caminho O(N) exato para unigrama (order=1) com vocabulário dinâmico (sem limite fixo 16k).
             uint16_t max_c = 0;
+            uint16_t max_raw = 0;
             for (int64_t i = 0; i < n_tokens; ++i) {
-                if (canon[static_cast<size_t>(i)] > max_c) max_c = canon[static_cast<size_t>(i)];
+                uint16_t c = canon[static_cast<size_t>(i)];
+                uint16_t r = raw_tokens[i];
+                if (c > max_c) max_c = c;
+                if (r > max_raw) max_raw = r;
             }
             const size_t n_c = static_cast<size_t>(max_c) + 1;
+            const size_t n_v = static_cast<size_t>(max_raw) + 1;
             std::vector<uint32_t> totals(n_c, 0);
             for (int64_t i = 0; i < n_tokens - 1; ++i) {
-                if (i >= excl_start && i < excl_end) continue;
+                if (excl_end > excl_start && i + 1 >= excl_start && i < excl_end) continue;
                 ++totals[canon[static_cast<size_t>(i)]];
             }
             // Agrupa pares por baldes paralelos (16 faixas de chave canônica) para contar exato!
@@ -147,13 +151,12 @@ void* count_build_table(
                     (n_c * static_cast<size_t>(b + 1)) / static_cast<size_t>(n_buckets);
                 const size_t span = c_hi - c_lo;
                 if (span == 0) continue;
-                // Vetor compacto de contagens [span x 16384] (~64 MiB/thread no máx., só se caber)
                 std::vector<std::vector<uint32_t>> rows(span);
                 for (size_t r = 0; r < span; ++r) {
-                    if (totals[c_lo + r] >= min_count) rows[r].assign(16384, 0);
+                    if (totals[c_lo + r] >= min_count) rows[r].assign(n_v, 0);
                 }
                 for (int64_t i = 0; i < n_tokens - 1; ++i) {
-                    if (i >= excl_start && i < excl_end) continue;
+                    if (excl_end > excl_start && i + 1 >= excl_start && i < excl_end) continue;
                     size_t c = static_cast<size_t>(canon[static_cast<size_t>(i)]);
                     if (c >= c_lo && c < c_hi && !rows[c - c_lo].empty()) {
                         ++rows[c - c_lo][raw_tokens[i + 1]];
@@ -165,7 +168,7 @@ void* count_build_table(
                     if (rows[r].empty()) continue;
                     cand.clear();
                     const auto& row = rows[r];
-                    for (uint32_t v = 0; v < 16384; ++v) {
+                    for (size_t v = 0; v < n_v; ++v) {
                         if (row[v] > 0) cand.emplace_back(row[v], static_cast<uint16_t>(v));
                     }
                     const size_t keep = std::min<size_t>(static_cast<size_t>(top_m), cand.size());
@@ -207,7 +210,9 @@ void* count_build_table(
             cms1.assign(static_cast<size_t>(cms_size), 0);
             cms2.assign(static_cast<size_t>(cms_size), 0);
             for (int64_t i = order - 1; i < n_tokens - 1; ++i) {
-                if (i >= excl_start && i < excl_end) continue;
+                if (excl_end > excl_start && i + 1 >= excl_start && (i - order + 1) < excl_end) {
+                    continue;
+                }
                 uint64_t k = hash_ngram(canon.data(), i, order);
                 uint64_t h1 = k & cms_mask;
                 uint64_t h2 = splitmix64(k ^ 0x2545f4914f6cdd1dULL) & cms_mask;
@@ -224,7 +229,9 @@ void* count_build_table(
             const int local_n = s_end - sb;
             std::vector<std::vector<Pair>> shard_pairs(static_cast<size_t>(local_n));
             for (int64_t i = order - 1; i < n_tokens - 1; ++i) {
-                if (i >= excl_start && i < excl_end) continue;
+                if (excl_end > excl_start && i + 1 >= excl_start && (i - order + 1) < excl_end) {
+                    continue;
+                }
                 uint64_t k = hash_ngram(canon.data(), i, order);
                 int s = static_cast<int>(k % static_cast<uint64_t>(eff_shards));
                 if (s < sb || s >= s_end) continue;
@@ -450,7 +457,7 @@ void count_lookup_batch(
     std::memset(out_log_cnt, 0, total_pos * static_cast<size_t>(top_j) * sizeof(float));
     std::memset(out_orders, 0, total_pos * static_cast<size_t>(top_j) * sizeof(uint8_t));
 
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) if (total_pos >= 256)
     for (int64_t b = 0; b < bsz; ++b) {
         const uint16_t* seq = raw_batch + b * seq_len;
         for (int64_t t = 0; t < seq_len; ++t) {
@@ -500,6 +507,72 @@ void count_lookup_batch(
                     dst_w[m] = static_cast<float>(src_prb[m]) * scale;
                 }
             }
+        }
+    }
+}
+
+// Lookup ultrarrápido para 1 única posição (último token de `ctx`, sem OpenMP) para decode token-a-token.
+void count_lookup_last(
+    const void* h_ptr,
+    const uint16_t* ctx,
+    int64_t ctx_len,
+    const uint16_t* raw_to_canon,
+    int max_order,
+    int top_j,
+    float backoff_alpha,
+    uint16_t* out_tok_ids,
+    float* out_weights,
+    float* out_log_cnt,
+    uint8_t* out_orders
+) {
+    const auto* h = static_cast<const CountTableHandle*>(h_ptr);
+    const int top_m = h->top_m;
+    std::memset(out_tok_ids, 0, static_cast<size_t>(top_j * top_m) * sizeof(uint16_t));
+    std::memset(out_weights, 0, static_cast<size_t>(top_j * top_m) * sizeof(float));
+    std::memset(out_log_cnt, 0, static_cast<size_t>(top_j) * sizeof(float));
+    std::memset(out_orders, 0, static_cast<size_t>(top_j) * sizeof(uint8_t));
+    if (ctx_len <= 0) return;
+
+    const int64_t t = ctx_len - 1;
+    const int max_o = static_cast<int>(std::min<int64_t>(max_order, ctx_len));
+    int found = 0;
+    int best_order = 0;
+    int32_t hit_idx[8];
+    int hit_ord[8];
+    for (int o = max_o; o >= 1 && found < top_j; --o) {
+        uint64_t key = hash_ngram_from_raw(ctx, raw_to_canon, t, o);
+        int32_t idx = h->find(key);
+        if (idx >= 0) {
+            if (found == 0) best_order = o;
+            hit_idx[found] = idx;
+            hit_ord[found] = o;
+            ++found;
+        }
+    }
+    if (found == 0) return;
+
+    float ord_w[8];
+    float sum_ow = 0.0f;
+    for (int j = 0; j < found; ++j) {
+        float w = std::pow(backoff_alpha, static_cast<float>(best_order - hit_ord[j]));
+        ord_w[j] = w;
+        sum_ow += w;
+    }
+    const float inv_ow = (sum_ow > 0.0f) ? (1.0f / sum_ow) : 0.0f;
+    for (int j = 0; j < found; ++j) {
+        const int32_t idx = hit_idx[j];
+        const float scale = ord_w[j] * inv_ow / 255.0f;
+        out_log_cnt[j] = std::log1p(static_cast<float>(h->counts[idx]));
+        out_orders[j] = static_cast<uint8_t>(hit_ord[j]);
+        const uint16_t* src_tok =
+            h->tok_ids.data() + static_cast<size_t>(idx) * static_cast<size_t>(top_m);
+        const uint8_t* src_prb =
+            h->probs.data() + static_cast<size_t>(idx) * static_cast<size_t>(top_m);
+        uint16_t* dst_tok = out_tok_ids + static_cast<size_t>(j) * static_cast<size_t>(top_m);
+        float* dst_w = out_weights + static_cast<size_t>(j) * static_cast<size_t>(top_m);
+        for (int m = 0; m < top_m; ++m) {
+            dst_tok[m] = src_tok[m];
+            dst_w[m] = static_cast<float>(src_prb[m]) * scale;
         }
     }
 }

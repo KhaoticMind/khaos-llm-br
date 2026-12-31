@@ -157,13 +157,14 @@ def _pack_to_device(
 
 
 class KFoldCountPrefetcher:
-    """Amostra micro-batches de `train.bin` com 4-fold disjunto (0% vazamento) em thread CPU."""
+    """Amostra micro-batches de `train.bin` com 4-fold estritamente contido em cada quadrante."""
 
     def __init__(
         self,
         bin_path: Path,
-        fold_tables: list[CountTable],
+        fold_tables: list[CountTable] | None,
         *,
+        num_folds: int = 4,
         seq_len: int = LAB_SEQ_LEN,
         batch_size: int = LAB_MICRO_BATCH,
         seed: int = LAB_SEED,
@@ -171,7 +172,8 @@ class KFoldCountPrefetcher:
     ) -> None:
         self.data = np.memmap(bin_path, dtype=np.uint16, mode="r")
         self.n_tokens = len(self.data)
-        self.q_len = self.n_tokens // len(fold_tables)
+        self.num_folds = len(fold_tables) if fold_tables is not None else num_folds
+        self.q_len = self.n_tokens // self.num_folds
         self.fold_tables = fold_tables
         self.seq_len = seq_len
         self.batch_size = batch_size
@@ -182,20 +184,32 @@ class KFoldCountPrefetcher:
         self._thread.start()
 
     def _sample_one(self):
-        max_start = self.n_tokens - self.seq_len - 1
-        starts = self.rng.integers(0, max_start, size=self.batch_size)
+        # Garante matematicamente que NENHUMA janela [s, s + seq_len + 1) cruze fronteiras!
+        n_f = self.num_folds
+        quads = self.rng.integers(0, n_f, size=self.batch_size)
+        starts = np.empty(self.batch_size, dtype=np.int64)
+        for i in range(self.batch_size):
+            q = int(quads[i])
+            q_start = q * self.q_len
+            q_end = (q + 1) * self.q_len if q < n_f - 1 else self.n_tokens
+            max_s = q_end - self.seq_len - 1
+            starts[i] = int(self.rng.integers(q_start, max_s))
+
         x_u16 = np.stack([self.data[s : s + self.seq_len] for s in starts])
         y_u16 = np.stack([self.data[s + 1 : s + 1 + self.seq_len] for s in starts])
+        x_t = torch.from_numpy(x_u16.astype(np.int64)).pin_memory()
+        y_t = torch.from_numpy(y_u16.astype(np.int64)).pin_memory()
+
+        if self.fold_tables is None:
+            return x_t, y_t, None
 
         # Cada janela consulta EXCLUSIVAMENTE o fold que exclui seu próprio quadrante!
-        n_f = len(self.fold_tables)
         top_m = self.fold_tables[0].top_m
         tok_ids = np.empty((self.batch_size, self.seq_len, TOP_J, top_m), dtype=np.uint16)
         weights = np.empty((self.batch_size, self.seq_len, TOP_J, top_m), dtype=np.float32)
         log_cnt = np.empty((self.batch_size, self.seq_len, TOP_J), dtype=np.float32)
         orders = np.empty((self.batch_size, self.seq_len, TOP_J), dtype=np.uint8)
 
-        quads = np.minimum(starts // self.q_len, n_f - 1)
         for q in range(n_f):
             idxs = np.flatnonzero(quads == q)
             if len(idxs) == 0:
@@ -208,8 +222,6 @@ class KFoldCountPrefetcher:
             log_cnt[idxs] = lc_q
             orders[idxs] = o_q
 
-        x_t = torch.from_numpy(x_u16.astype(np.int64)).pin_memory()
-        y_t = torch.from_numpy(y_u16.astype(np.int64)).pin_memory()
         c_tok = torch.from_numpy(tok_ids.astype(np.int64)).pin_memory()
         c_w = torch.from_numpy(weights).pin_memory()
         c_lc = torch.from_numpy(log_cnt).pin_memory()
@@ -227,8 +239,11 @@ class KFoldCountPrefetcher:
                     continue
 
     def next_batch(self, device: str):
-        x_t, y_t, (c_tok, c_w, c_lc, c_ord) = self._q.get()
+        x_t, y_t, pack = self._q.get()
         nb = device.startswith("cuda")
+        if pack is None:
+            return x_t.to(device, non_blocking=nb), y_t.to(device, non_blocking=nb), None
+        c_tok, c_w, c_lc, c_ord = pack
         return (
             x_t.to(device, non_blocking=nb),
             y_t.to(device, non_blocking=nb),
@@ -251,14 +266,19 @@ class KFoldCountPrefetcher:
 
 
 def apply_fp8_count_safe(model: torch.nn.Module) -> None:
-    """Ativa FP8 apenas nos blocos Transformer (preserva lm_head, count_fusion, loop_entry/norm)."""
+    """Ativa FP8 alinhado a `routed_loop/run.py::apply_fp8_safe` (inclui adaptadores loop_entry)."""
     from torchao.float8 import Float8LinearConfig, convert_to_float8_training
 
     fp8_cfg = Float8LinearConfig.from_recipe_name("tensorwise")
 
-    def _filter(_m: torch.nn.Module, fqn: str) -> bool:
-        blocked = ("lm_head", "count_fusion", "loop_entry", "depth_norm")
-        return not any(b in fqn for b in blocked)
+    def _filter(m: torch.nn.Module, fqn: str) -> bool:
+        blocked = ("lm_head", "count_fusion", "step_proj", "router", "depth_norm")
+        return (
+            not any(b in fqn for b in blocked)
+            and isinstance(m, torch.nn.Linear)
+            and m.in_features % 16 == 0
+            and m.out_features % 16 == 0
+        )
 
     convert_to_float8_training(model, module_filter_fn=_filter, config=fp8_cfg)
 
@@ -330,6 +350,10 @@ def train_count_model(
 
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     exp_dir.mkdir(parents=True, exist_ok=True)
+
+    if device.startswith("cuda"):
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
 
     seed_everything(seed)
     model = model_builder(seed=seed)
