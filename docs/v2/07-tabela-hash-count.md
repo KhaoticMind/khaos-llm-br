@@ -32,18 +32,19 @@ No `_count_engine.cpp`, cada entrada da tabela ocupa apenas **vetores contíguos
 Contar todos os 1-gramas, 2-gramas, 3-gramas e 4-gramas de `600M–4B` tokens de uma vez produziria centenas de milhões de n-gramas que aparecem só 1 vez (*singletons*). O `count_build_table` resolve isso em **2 passadas**:
 
 ```text
-  Tokens uint16 do corpus (ex.: 600M tokens, pulando a faixa [excl_start, excl_end))
+  Tokens uint16 do corpus (ex.: 600M–3B tokens, pulando a faixa [excl_start, excl_end))
         │
-        ▼  PASSADA 1 — Count-Min Sketch (CMS, 2^26 contadores uint8 = 64 MiB fixos)
+        ▼  PASSADA 1 — Count-Min Sketch (2 vetores de 2^cms_log2 bytes: 128 MiB em log2=26; 512 MiB em log2=28)
   Descarta instantaneamente >95% dos n-gramas raros (count < min_count)
         │
-        ▼  PASSADA 2 — Contagem Exata Sharded (num_shards = 8, paralelo em OpenMP)
+        ▼  PASSADA 2 — Contagem Exata Sharded (num_shards = 8..32, paralelo em OpenMP)
   Para cada chave sobrevivente: conta exatamente todos os próximos tokens,
-  mantém apenas os top-16 mais frequentes, quantiza probs em uint8 e
-  corta nas `max_keys` chaves de maior `total_count` (ex.: 2.000.000)
+  mantém apenas os top-16 mais frequentes, quantiza probs em uint8 e, após
+  acumular as ordens elegíveis, retém as `max_keys` chaves de maior `total_count` (ex.: 2.000.000)
         │
         ▼
-  Salvo em `.npz`: keys, counts, tok_ids, probs, raw_to_canon, meta=[max_order, top_m, corpus_tokens]
+  Salvo em `.npz`: keys, counts, tok_ids, probs, raw_to_canon,
+  meta=[max_order, top_m, corpus_tokens, excl_start, excl_end, source_tokens] + source_fingerprint
 ```
 
 - **Novidade nativa da `Khaos-v2` no `.npz`:** `CountTable.save()` agora grava **`corpus_tokens`** (o número efetivo de tokens fora da faixa excluída) dentro de `meta`, e `lookup_batch` / `lookup_last` aplicam **`normalized_log_rate`** automaticamente por padrão (`normalize_conf=True`, `ref_tokens=1e9`). Arquivos `.npz` legados do Mini-Lab (com `meta` de 2 elementos) continuam carregando normalmente.
@@ -55,10 +56,10 @@ Contar todos os 1-gramas, 2-gramas, 3-gramas e 4-gramas de `600M–4B` tokens de
 
 | Método | Quando usar | Paralelismo | Retorno | Custo medido (Ryzen 7 5700X) |
 | :--- | :--- | :---: | :--- | :---: |
-| **`lookup_batch(xb_u16)`** | Treino e avaliação em lote `[B, T]` | OpenMP multi-thread | `(ids, weights, conf, orders)` com shape `[B, T, J, M]` | `~0,5 ms` / lote (`16k` tok) |
-| **`lookup_last(ctx_u16)`** | Geração token-a-token (`bs = 1`) | Single-thread (zero overhead de barreira OpenMP!) | `(ids, weights, conf, orders)` com shape `[1, 1, J, M]` | **`0,026 ms/tok`** (`+0,041 ms` H2D) |
+| **`lookup_batch(xb_u16)`** | Treino e avaliação em lote `[B, T]` | OpenMP multi-thread | `ids, weights`: `[B, T, J, M]`; `conf, orders`: `[B, T, J]` | `~0,5 ms` / lote (`16k` tok) |
+| **`lookup_last(ctx_u16)`** | Geração token-a-token (`bs = 1`) | Single-thread (zero overhead de barreira OpenMP!) | `ids, weights`: `[1, 1, J, M]`; `conf, orders`: `[1, 1, J]` | **`0,026 ms/tok`** (`+0,041 ms` H2D) |
 
-Ambos buscam os sufixos da maior ordem para a menor (`n = 4 → 3 → 2 → 1`), pegam até os **`top_j = 2`** sufixos mais longos que deram *hit* e combinam seus pesos por *backoff* geométrico (`backoff_alpha = 0,4`). A paridade **bit-a-bit** entre `lookup_batch` e `lookup_last` é verificada automaticamente em [`tests/v2/test_count_engine.py`](../../tests/v2/test_count_engine.py).
+Ambos buscam os sufixos da maior ordem para a menor (`n = 4 → 3 → 2 → 1`), pegam até os **`top_j = 2`** sufixos mais longos que deram *hit* e combinam seus pesos por *backoff* geométrico (`backoff_alpha = 0,4`). A paridade entre `lookup_batch` e `lookup_last` (exata para `ids`/`orders` e `atol=1e-6` em `float32`) é verificada automaticamente em [`tests/v2/test_count_engine.py`](../../tests/v2/test_count_engine.py).
 
 ---
 
@@ -85,4 +86,4 @@ Também expomos `pack_to_device(raw_pack, device, mode="on" | "off" | "shuffled"
 
 ---
 
-Com o motor de memória `COUNT` promovido e testado (`70 passed` na suíte inteira), todas as peças fundamentais da `Khaos-v2` estão prontas e documentadas. O próximo passo é o **Capítulo 08 — Montagem do Modelo `Khaos-v2` (`configs/v2/models.json` e `src/khaos_v2/model/`)**.
+Com o motor de memória `COUNT` promovido e testado, seguimos para o **Capítulo 08 — Atenção com `KV-Cache`, `QK-Norm` e Bloco Transformer (`src/khaos_core/nn/`)** e depois o **Capítulo 09 — Montagem do Modelo `Khaos-v2`**.

@@ -54,6 +54,22 @@ inline uint64_t hash_ngram_from_raw(
     return mixed == 0 ? 1ULL : mixed;
 }
 
+inline void cms_inc_capped(uint8_t* cell, uint8_t cap) {
+    uint8_t cur = __atomic_load_n(cell, __ATOMIC_RELAXED);
+    while (cur < cap) {
+        if (__atomic_compare_exchange_n(
+                cell,
+                &cur,
+                static_cast<uint8_t>(cur + 1),
+                true,
+                __ATOMIC_RELAXED,
+                __ATOMIC_RELAXED
+            )) {
+            break;
+        }
+    }
+}
+
 struct Pair {
     uint64_t key;
     uint16_t next_tok;
@@ -107,40 +123,84 @@ void* count_build_table(
     int cms_log2,
     int num_shards
 ) {
-    // Pré-computa sequência canônica (apenas 2 bytes/token) para velocidade máxima no loop
-    std::vector<uint16_t> canon(static_cast<size_t>(n_tokens));
-#pragma omp parallel for schedule(static)
+    // 0) Detecta se `raw_to_canon` é o mapa identidade para evitar alocar `2 * n_tokens` bytes (~6,4 GiB em 3,2B tok!)
+    uint16_t max_raw_u16 = 0;
+#pragma omp parallel for schedule(static) reduction(max : max_raw_u16)
     for (int64_t i = 0; i < n_tokens; ++i) {
-        canon[static_cast<size_t>(i)] = raw_to_canon[raw_tokens[i]];
+        if (raw_tokens[i] > max_raw_u16) max_raw_u16 = raw_tokens[i];
+    }
+    bool is_identity = true;
+    for (uint32_t v = 0; v <= static_cast<uint32_t>(max_raw_u16); ++v) {
+        if (raw_to_canon[v] != static_cast<uint16_t>(v)) {
+            is_identity = false;
+            break;
+        }
+    }
+
+    std::vector<uint16_t> canon_buf;
+    const uint16_t* canon_ptr = raw_tokens;
+    if (!is_identity) {
+        canon_buf.resize(static_cast<size_t>(n_tokens));
+#pragma omp parallel for schedule(static)
+        for (int64_t i = 0; i < n_tokens; ++i) {
+            canon_buf[static_cast<size_t>(i)] = raw_to_canon[raw_tokens[i]];
+        }
+        canon_ptr = canon_buf.data();
     }
 
     const uint64_t cms_size = 1ULL << cms_log2;
     const uint64_t cms_mask = cms_size - 1ULL;
     const uint8_t min_c_u8 = static_cast<uint8_t>(std::min<uint32_t>(min_count, 255U));
     const int n_shards = std::max(1, num_shards);
+#ifdef _OPENMP
+    const int num_threads = std::max(1, omp_get_max_threads());
+#else
+    const int num_threads = 1;
+#endif
 
     std::vector<Entry> all_entries;
     all_entries.reserve(256 * 1024);
 
-    // Processa cada ordem separadamente para manter o pico de RAM baixo (< 2 GiB)
+    // Processa cada ordem separadamente para manter o pico de RAM controlado
     for (int order = 1; order <= max_order; ++order) {
         if (order == 1) {
-            // Caminho O(N) exato para unigrama (order=1) com vocabulário dinâmico (sem limite fixo 16k).
+            // Caminho O(N) exato e paralelo para unigrama (order=1) com vocabulário dinâmico
             uint16_t max_c = 0;
-            uint16_t max_raw = 0;
-            for (int64_t i = 0; i < n_tokens; ++i) {
-                uint16_t c = canon[static_cast<size_t>(i)];
-                uint16_t r = raw_tokens[i];
-                if (c > max_c) max_c = c;
-                if (r > max_raw) max_raw = r;
+            if (is_identity) {
+                max_c = max_raw_u16;
+            } else {
+                for (uint32_t v = 0; v <= static_cast<uint32_t>(max_raw_u16); ++v) {
+                    if (raw_to_canon[v] > max_c) max_c = raw_to_canon[v];
+                }
             }
             const size_t n_c = static_cast<size_t>(max_c) + 1;
-            const size_t n_v = static_cast<size_t>(max_raw) + 1;
-            std::vector<uint32_t> totals(n_c, 0);
-            for (int64_t i = 0; i < n_tokens - 1; ++i) {
-                if (excl_end > excl_start && i + 1 >= excl_start && i < excl_end) continue;
-                ++totals[canon[static_cast<size_t>(i)]];
+            const size_t n_v = static_cast<size_t>(max_raw_u16) + 1;
+
+            std::vector<std::vector<uint32_t>> local_totals(
+                static_cast<size_t>(num_threads), std::vector<uint32_t>(n_c, 0)
+            );
+#pragma omp parallel
+            {
+#ifdef _OPENMP
+                const int tid = omp_get_thread_num();
+#else
+                const int tid = 0;
+#endif
+                auto& lt = local_totals[static_cast<size_t>(tid)];
+#pragma omp for schedule(static)
+                for (int64_t i = 0; i < n_tokens - 1; ++i) {
+                    if (excl_end > excl_start && i + 1 >= excl_start && i < excl_end) continue;
+                    ++lt[canon_ptr[i]];
+                }
             }
+            std::vector<uint32_t> totals(n_c, 0);
+            for (int t = 0; t < num_threads; ++t) {
+                const auto& lt = local_totals[static_cast<size_t>(t)];
+                for (size_t c = 0; c < n_c; ++c) totals[c] += lt[c];
+            }
+            local_totals.clear();
+            local_totals.shrink_to_fit();
+
             // Agrupa pares por baldes paralelos (16 faixas de chave canônica) para contar exato!
             const int n_buckets = 16;
             std::vector<std::vector<Entry>> bucket_entries(static_cast<size_t>(n_buckets));
@@ -157,7 +217,7 @@ void* count_build_table(
                 }
                 for (int64_t i = 0; i < n_tokens - 1; ++i) {
                     if (excl_end > excl_start && i + 1 >= excl_start && i < excl_end) continue;
-                    size_t c = static_cast<size_t>(canon[static_cast<size_t>(i)]);
+                    size_t c = static_cast<size_t>(canon_ptr[i]);
                     if (c >= c_lo && c < c_hi && !rows[c - c_lo].empty()) {
                         ++rows[c - c_lo][raw_tokens[i + 1]];
                     }
@@ -202,52 +262,87 @@ void* count_build_table(
             continue;
         }
 
-        // 1) Passada 1: Count-Min Sketch (2 hashes) para podar a cauda rara sem falsos negativos
+        // 1) Passada 1: Count-Min Sketch paralelo (atômico saturante em `min_c_u8`, 0 falsos negativos)
         std::vector<uint8_t> cms1;
         std::vector<uint8_t> cms2;
         const bool use_cms = (min_count > 1);
         if (use_cms) {
             cms1.assign(static_cast<size_t>(cms_size), 0);
             cms2.assign(static_cast<size_t>(cms_size), 0);
+            uint8_t* p1 = cms1.data();
+            uint8_t* p2 = cms2.data();
+#pragma omp parallel for schedule(static)
             for (int64_t i = order - 1; i < n_tokens - 1; ++i) {
                 if (excl_end > excl_start && i + 1 >= excl_start && (i - order + 1) < excl_end) {
                     continue;
                 }
-                uint64_t k = hash_ngram(canon.data(), i, order);
+                uint64_t k = hash_ngram(canon_ptr, i, order);
                 uint64_t h1 = k & cms_mask;
                 uint64_t h2 = splitmix64(k ^ 0x2545f4914f6cdd1dULL) & cms_mask;
-                if (cms1[h1] < 255) ++cms1[h1];
-                if (cms2[h2] < 255) ++cms2[h2];
+                cms_inc_capped(p1 + h1, min_c_u8);
+                cms_inc_capped(p2 + h2, min_c_u8);
             }
         }
 
-        // 2) Passada 2: Extração exata em blocos de 4 shards (mantém RAM < 4 GiB até em 2,2B tok!)
+        // 2) Passada 2: Extração e ordenação 100% paralelas em blocos de até 8 shards
         const int eff_shards = n_shards;
-        const int shard_batch = 4;
+        const int shard_batch = std::min(eff_shards, 8);
+        const uint8_t* p1 = cms1.data();
+        const uint8_t* p2 = cms2.data();
         for (int sb = 0; sb < eff_shards; sb += shard_batch) {
             const int s_end = std::min(eff_shards, sb + shard_batch);
             const int local_n = s_end - sb;
-            std::vector<std::vector<Pair>> shard_pairs(static_cast<size_t>(local_n));
-            for (int64_t i = order - 1; i < n_tokens - 1; ++i) {
-                if (excl_end > excl_start && i + 1 >= excl_start && (i - order + 1) < excl_end) {
-                    continue;
+
+            // Buffers thread-locais: varredura paralela com ZERO locks e ZERO contenção
+            std::vector<std::vector<std::vector<Pair>>> thread_pairs(
+                static_cast<size_t>(num_threads),
+                std::vector<std::vector<Pair>>(static_cast<size_t>(local_n))
+            );
+#pragma omp parallel
+            {
+#ifdef _OPENMP
+                const int tid = omp_get_thread_num();
+#else
+                const int tid = 0;
+#endif
+                auto& my_shards = thread_pairs[static_cast<size_t>(tid)];
+#pragma omp for schedule(static)
+                for (int64_t i = order - 1; i < n_tokens - 1; ++i) {
+                    if (excl_end > excl_start && i + 1 >= excl_start &&
+                        (i - order + 1) < excl_end) {
+                        continue;
+                    }
+                    uint64_t k = hash_ngram(canon_ptr, i, order);
+                    int s = static_cast<int>(k % static_cast<uint64_t>(eff_shards));
+                    if (s < sb || s >= s_end) continue;
+                    if (use_cms) {
+                        uint64_t h1 = k & cms_mask;
+                        uint64_t h2 = splitmix64(k ^ 0x2545f4914f6cdd1dULL) & cms_mask;
+                        if (p1[h1] < min_c_u8 || p2[h2] < min_c_u8) continue;
+                    }
+                    my_shards[static_cast<size_t>(s - sb)].push_back(Pair{k, raw_tokens[i + 1]});
                 }
-                uint64_t k = hash_ngram(canon.data(), i, order);
-                int s = static_cast<int>(k % static_cast<uint64_t>(eff_shards));
-                if (s < sb || s >= s_end) continue;
-                if (use_cms) {
-                    uint64_t h1 = k & cms_mask;
-                    uint64_t h2 = splitmix64(k ^ 0x2545f4914f6cdd1dULL) & cms_mask;
-                    if (cms1[h1] < min_c_u8 || cms2[h2] < min_c_u8) continue;
-                }
-                shard_pairs[static_cast<size_t>(s - sb)].push_back(Pair{k, raw_tokens[i + 1]});
             }
 
             std::vector<std::vector<Entry>> shard_entries(static_cast<size_t>(local_n));
 #pragma omp parallel for schedule(dynamic, 1)
             for (int ls = 0; ls < local_n; ++ls) {
-                auto& pairs = shard_pairs[static_cast<size_t>(ls)];
-                if (pairs.empty()) continue;
+                size_t total_pairs = 0;
+                for (int t = 0; t < num_threads; ++t) {
+                    total_pairs += thread_pairs[static_cast<size_t>(t)][static_cast<size_t>(ls)].size();
+                }
+                if (total_pairs == 0) continue;
+
+                std::vector<Pair> pairs;
+                pairs.reserve(total_pairs);
+                for (int t = 0; t < num_threads; ++t) {
+                    auto& tp = thread_pairs[static_cast<size_t>(t)][static_cast<size_t>(ls)];
+                    if (!tp.empty()) {
+                        pairs.insert(pairs.end(), tp.begin(), tp.end());
+                        tp.clear();
+                        tp.shrink_to_fit();
+                    }
+                }
 
                 std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) {
                     if (a.key != b.key) return a.key < b.key;
@@ -315,13 +410,16 @@ void* count_build_table(
         cms2.shrink_to_fit();
     }
 
-    // Limita a `max_keys` mantendo os n-gramas de maior contagem total (se especificado)
+    // Limita a `max_keys` mantendo os n-gramas de maior contagem total (desempate determinístico por chave)
     if (max_keys > 0 && static_cast<int64_t>(all_entries.size()) > max_keys) {
         std::nth_element(
             all_entries.begin(),
             all_entries.begin() + static_cast<std::ptrdiff_t>(max_keys),
             all_entries.end(),
-            [](const Entry& a, const Entry& b) { return a.total_count > b.total_count; }
+            [](const Entry& a, const Entry& b) {
+                if (a.total_count != b.total_count) return a.total_count > b.total_count;
+                return a.key < b.key;
+            }
         );
         all_entries.resize(static_cast<size_t>(max_keys));
     }

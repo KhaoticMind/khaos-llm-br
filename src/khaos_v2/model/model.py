@@ -126,17 +126,28 @@ class KhaosV2ForCausalLM(nn.Module):
 
         Entradas:
           input_ids : `[B, T]` (int64)
-          labels    : `[B, T]` (int64 opcional; suporta `ignore_index=-100` para SFT)
-          count_pack: tupla `(tok_ids, weights, log_cnt, orders)` ou `None` (modo `off`)
-          kv_cache  : `StaticKVCache` opcional para inferência/GRPO
+          labels    : `[B, T]` (int64 opcional, **já deslocados em +1 token**; suporta
+                      `ignore_index=-100` para SFT e trata lotes 100% mascarados sem `NaN`)
+          count_pack: tupla `(tok_ids, weights, log_cnt, orders)` com shape inicial `[B, T, ...]`
+                      ou `None` (modo `off`)
+          kv_cache  : `StaticKVCache` opcional (`kv_cache.seq_len == start_pos`)
           start_pos : posição inicial na sequência ao usar `kv_cache`
         """
-        _bsz, seq_len = input_ids.shape
+        bsz, seq_len = input_ids.shape
         end_pos = start_pos + seq_len
         if end_pos > self.config.max_position_embeddings:
             raise ValueError(
                 f"Sequência ({start_pos}..{end_pos}) excede "
                 f"max_position_embeddings={self.config.max_position_embeddings}."
+            )
+        if kv_cache is not None and kv_cache.seq_len != start_pos:
+            raise ValueError(
+                f"start_pos={start_pos} diverge de kv_cache.seq_len={kv_cache.seq_len}."
+            )
+        if count_pack is not None and count_pack[0].shape[:2] != (bsz, seq_len):
+            raise ValueError(
+                f"count_pack shape {tuple(count_pack[0].shape[:2])} incompatível com "
+                f"input_ids {(bsz, seq_len)} (evita broadcasting silencioso em B>1)."
             )
 
         cos = self.rope_cos[start_pos:end_pos]
@@ -160,11 +171,15 @@ class KhaosV2ForCausalLM(nn.Module):
         logits = self.lm_head(self.norm(h))
         loss = None
         if labels is not None:
-            loss = F.cross_entropy(
-                logits.reshape(-1, logits.size(-1)),
-                labels.reshape(-1),
-                ignore_index=-100,
-            )
+            flat_labels = labels.reshape(-1)
+            if (flat_labels != -100).any():
+                loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    flat_labels,
+                    ignore_index=-100,
+                )
+            else:
+                loss = logits.sum() * 0.0
         return logits, loss
 
     def num_parameters(self, *, unique_only: bool = True) -> int:

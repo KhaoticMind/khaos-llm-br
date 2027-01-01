@@ -76,6 +76,16 @@ class StaticKVCache:
         start_pos: int,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Grava `k, v` (`[B, n_kv, T_new, head_dim]`) em `start_pos` e retorna vistas `[:end]`."""
+        if start_pos != self._seq_len:
+            raise ValueError(
+                f"StaticKVCache exige escrita contígua: start_pos={start_pos} != "
+                f"cache.seq_len={self._seq_len}."
+            )
+        if k.shape != v.shape or k.size(0) != self.batch_size or k.size(1) != self.num_kv_heads:
+            raise ValueError(
+                f"Shape de K/V incompatível com o cache: K={tuple(k.shape)}, V={tuple(v.shape)}, "
+                f"esperado B={self.batch_size}, n_kv={self.num_kv_heads}."
+            )
         t_new = k.size(2)
         end_pos = start_pos + t_new
         if end_pos > self.max_seq_len:

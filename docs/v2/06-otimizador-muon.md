@@ -17,10 +17,10 @@ O problema é geométrico: quando calculamos o gradiente de um lote real de text
 ### O que o `Muon` faz (em 3 passos)
 Em vez de olhar peso por peso, o **`Muon`** olha para a **matriz 2D inteira $G_t \in \mathbb{R}^{m \times n}$**:
 
-1. **Momentum Nesterov (apenas 1 buffer por peso — metade da RAM/VRAM do `AdamW`):**
-   $$M_t = \beta M_{t-1} + G_t, \qquad U_t = G_t + \beta M_t \quad (\beta = 0{,}95)$$
-2. **Ortogonalização rápida via Newton-Schulz (`5` multiplicações de matriz em `bf16`):**
-   Em vez de fazer uma SVD exata (caríssima), o `Muon` aplica `5` passos polinomiais de *Newton-Schulz* sobre $U_t / \|U_t\|_F$, aproximando o fator polar $O_t = U V^\top$ onde **todos os valores singulares não nulos são equalizados para `~1`**.
+1. **Momentum Nesterov (apenas 1 buffer por peso — metade da RAM/VRAM do `AdamW`, implementação `torch.optim.Muon`):**
+   $$M_t = \beta M_{t-1} + (1 - \beta) G_t, \qquad U_t = (1 - \beta) G_t + \beta M_t \quad (\beta = 0{,}95)$$
+2. **Ortogonalização rápida via Newton-Schulz (`5` iterações polinomiais, 3 produtos matriciais por iteração, em `bf16`):**
+   Em vez de fazer uma SVD exata (caríssima), o `Muon` aplica `5` iterações polinomiais de *Newton-Schulz* sobre $U_t / \|U_t\|_F$, aproximando o fator polar $O_t = U V^\top$ de modo que os valores singulares relevantes fiquem concentrados próximos de `1` (sem exigir igualdade exata a `1`).
    - *Analogia do equalizador:* se no gradiente bruto 2 direções gritam no volume `100` e 500 direções sutis falam no volume `2`, o `Muon` nivela todas as direções úteis para o mesmo volume — a camada aprende o "grosso" e os detalhes finos ao mesmo tempo.
 3. **Calibração automática de escala (`adjust_lr_fn="match_rms_adamw"`):**
    Usando a fórmula da Moonshot/Kimi (*"Muon is Scalable for LLM Training"*), o `torch.optim.Muon` nativo do PyTorch escala cada atualização retangular por $0{,}2 \cdot \sqrt{\max(m, n)}$ para que a norma RMS do passo case com a do `AdamW`, mantendo o mesmo `weight_decay = 0,1`.
@@ -83,7 +83,13 @@ optimizers, part = build_muon_hybrid_optimizers(
 print(f"Muon: {part.muon_params:,} params | AdamW: {part.adam_decay_params + part.adam_no_decay_params:,}")
 
 # A cada passo do loop:
-lr = get_cosine_lr(step, warmup_steps, max_steps, max_lr=muon_lr, min_lr=muon_lr * 0.1)
+lr = get_cosine_lr(
+    step,
+    max_lr=muon_lr,
+    min_lr=muon_lr * 0.1,
+    warmup_steps=warmup_steps,
+    max_steps=max_steps,
+)
 set_optimizers_lr(optimizers, lr, adam_scale=adam_scale)
 for opt in optimizers:
     opt.step()

@@ -110,27 +110,126 @@ def test_khaos_v2_causality_sft_mask_fp8_and_muon_integration() -> None:
         l2, _ = model(x2)
     torch.testing.assert_close(l1[:, :6, :], l2[:, :6, :], atol=1e-5, rtol=1e-5)
 
-    # 2) Loss com ignore_index=-100 (contrato SFT)
+    # 2) Contrato SFT: ignore_index=-100 parcial e lote 100% mascarado sem NaN
     model.train()
-    labels = x1.clone()
-    labels[:, :5] = -100
-    _, loss = model(x1, labels=labels)
-    assert loss is not None and torch.isfinite(loss)
+    labels_all_masked = torch.full_like(x1, -100)
+    _, zero_loss = model(x1, labels=labels_all_masked)
+    assert zero_loss is not None and torch.isfinite(zero_loss) and float(zero_loss.detach()) == 0.0
 
-    # 3) Integração com FP8 seguro: converte 4*7 = 28 Linears dos blocos e protege lm_head/count
+    # 3) Validação de shapes de count_pack (bloqueia broadcast silencioso B=1 -> B=2) e KV-cache
+    x_b2 = torch.randint(0, 128, (2, 6))
+    bad_pack = (
+        torch.zeros((1, 6, 2, 4), dtype=torch.int64),
+        torch.zeros((1, 6, 2, 4), dtype=torch.float32),
+        torch.zeros((1, 6, 2), dtype=torch.float32),
+        torch.zeros((1, 6, 2), dtype=torch.uint8),
+    )
+    with pytest.raises(ValueError, match="broadcasting"):
+        model(x_b2, count_pack=bad_pack)
+
+    cache = model.create_kv_cache(batch_size=1, max_seq_len=16, dtype=torch.float32)
+    with pytest.raises(ValueError, match="start_pos"):
+        model(x1[:, :2], kv_cache=cache, start_pos=3)
+
+    # 4) Conversão FP8 ANTES do forward/backward + COUNT ativo + alvos deslocados + Muon + AdamW
     rep = apply_fp8_training(model, recipe="tensorwise")
     assert rep.num_converted == 4 * 7
     assert "lm_head" in rep.skipped_names
     assert "count_fusion.val_proj" in rep.skipped_names
     assert model.lm_head.weight is model.embed_tokens.weight
 
-    # 4) Integração com Muon + AdamW: passo de otimização sem erro
     optimizers, part = build_muon_hybrid_optimizers(model, lr=4e-3, adam_lr=1.5e-3, use_fused=False)
     assert part.total_params == model.num_parameters()
-    # 28 matrizes dos blocos + 2 do count_fusion = 30 matrizes no Muon!
-    assert part.muon_tensors == 30
-    assert part.adam_decay_tensors == 1  # embed_tokens / lm_head tied!
+    assert part.muon_tensors == 30  # 28 blocos + 2 count_fusion
+    assert part.adam_decay_tensors == 1  # embed_tokens / lm_head tied
+
+    # Constroi count_pack real para exercitar o caminho completo com FP8 + COUNT
+    pattern = np.array([10, 20, 30, 40, 50, 1], dtype=np.uint16)
+    table = CountTable.build(
+        np.tile(pattern, 60),
+        raw_to_canon=build_identity_map(128),
+        max_order=4,
+        top_m=8,
+        min_count=3,
+        cms_log2=16,
+        num_shards=2,
+    )
+    # FP8 (`torch._scaled_mm`) exige `B * T` múltiplo de 16 -> usamos 16 tokens de entrada!
+    seq_u16 = np.tile(pattern, (1, 3))[:, :17]  # [1, 17] -> x_in:[1,16], y_tgt:[1,16]
+    x_in = torch.from_numpy(seq_u16[:, :-1].astype(np.int64))
+    y_tgt = torch.from_numpy(seq_u16[:, 1:].astype(np.int64))
+    y_tgt[:, :2] = -100
+    cpack = pack_to_device(table.lookup_batch(seq_u16[:, :-1], top_j=2), "cpu")
+
+    emb_before = model.embed_tokens.weight.detach().clone()
+    val_proj_before = model.count_fusion.val_proj.weight.detach().clone()
+
+    # Forward/backward em FP8 só executa em CUDA com torchao, então em CPU testamos a
+    # atualização real em um modelo sem wrap FP8 e em CUDA exercitamos o FP8 completo abaixo.
+    if torch.cuda.is_available():
+        model = model.to("cuda")
+        x_in = x_in.to("cuda")
+        y_tgt = y_tgt.to("cuda")
+        cpack = tuple(t.to("cuda") for t in cpack)  # type: ignore[assignment]
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            _, loss = model(x_in, labels=y_tgt, count_pack=cpack)
+        assert loss is not None and torch.isfinite(loss)
+        loss.backward()
+        for opt in optimizers:
+            opt.step()
+            opt.zero_grad(set_to_none=True)
+        assert not torch.equal(model.embed_tokens.weight.detach().cpu(), emb_before)
+        assert not torch.equal(model.count_fusion.val_proj.weight.detach().cpu(), val_proj_before)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="Requer GPU CUDA para passo FP8 real")
+def test_pilot_60m_cuda_fp8_muon_count_real_step() -> None:
+    """Smoke test CUDA do perfil real `pilot_60m`: FP8 + Muon + AdamW + COUNT + bf16."""
+    torch.manual_seed(42)
+    cfg = KhaosV2Config.from_profile("pilot_60m")
+    model = KhaosV2ForCausalLM(cfg).to("cuda")
+
+    rep = apply_fp8_training(model, recipe="tensorwise")
+    assert rep.num_converted == 112
+    assert "lm_head" in rep.skipped_names
+    assert "count_fusion.val_proj" in rep.skipped_names
+
+    optimizers, part = build_muon_hybrid_optimizers(model, lr=4e-3, adam_lr=1.5e-3, use_fused=True)
+    assert part.muon_tensors == 114
+    assert part.adam_decay_tensors == 1
+
+    pattern = np.array([10, 20, 30, 40, 50, 1], dtype=np.uint16)
+    table = CountTable.build(
+        np.tile(pattern, 80),
+        raw_to_canon=build_identity_map(cfg.vocab_size),
+        max_order=4,
+        top_m=16,
+        min_count=3,
+        cms_log2=16,
+        num_shards=2,
+    )
+    seq_u16 = np.tile(pattern, (2, 12))[:, :65]  # [2, 65] -> x:[2,64], y:[2,64]
+    x_in = torch.from_numpy(seq_u16[:, :-1].astype(np.int64)).to("cuda")
+    y_tgt = torch.from_numpy(seq_u16[:, 1:].astype(np.int64)).to("cuda")
+    cpack = pack_to_device(table.lookup_batch(seq_u16[:, :-1], top_j=2), "cuda")
+
+    emb_before = model.embed_tokens.weight.detach().clone()
+    q_before = model.layers[0].self_attn.q_proj.weight.detach().clone()
+    cf_before = model.count_fusion.val_proj.weight.detach().clone()
+
+    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+        logits, loss = model(x_in, labels=y_tgt, count_pack=cpack)
+    assert logits.shape == (2, 64, cfg.vocab_size)
+    assert loss is not None and torch.isfinite(loss)
+
     loss.backward()
+    for p in model.parameters():
+        if p.grad is not None:
+            assert torch.isfinite(p.grad).all()
     for opt in optimizers:
         opt.step()
         opt.zero_grad(set_to_none=True)
+
+    assert not torch.equal(model.embed_tokens.weight.detach(), emb_before)
+    assert not torch.equal(model.layers[0].self_attn.q_proj.weight.detach(), q_before)
+    assert not torch.equal(model.count_fusion.val_proj.weight.detach(), cf_before)

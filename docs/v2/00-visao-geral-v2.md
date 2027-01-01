@@ -35,7 +35,11 @@ Este diretório guarda a documentação técnica e didática da geração **Khao
 | 9a | [`09a-configs-models-v2.md`](09a-configs-models-v2.md) | `configs/v2/models.json` | ✅ Concluído |
 | 9b | [`09b-khaos-v2-config.md`](09b-khaos-v2-config.md) | `src/khaos_v2/model/config.py` | ✅ Concluído |
 | 9c | [`09c-khaos-v2-model.md`](09c-khaos-v2-model.md) | `src/khaos_v2/model/model.py` | ✅ Concluído |
-| **10** | `10-shards-e-tabela-count-v2.md` *(+ subcaps)* | `src/khaos_core/data/` (deduplicação, shards `memmap`, tabela 4-fold) + `scripts/v2/` | 🔜 Próximo |
-| **11** | `11-piloto-60m-e-khaos-v2-150m.md` *(+ subcaps)* | `src/khaos_v2/train/` + `scripts/v2/` (piloto `60M` → `150M` → SFT `Qwen4` → GRPO `Muse 1.5`) | ⏳ Planejado |
+| **10** | [`10-shards-e-tabela-count-v2.md`](10-shards-e-tabela-count-v2.md) | *Visão geral dos shards `memmap` deduplicados e tabelas `COUNT` 4-fold* | ✅ Concluído |
+| 10a | [`10a-modulo-dedup.md`](10a-modulo-dedup.md) | `src/khaos_core/data/dedup.py` | ✅ Concluído |
+| 10b | [`10b-modulo-shards-v2.md`](10b-modulo-shards-v2.md) | `src/khaos_core/data/shards_v2.py` | ✅ Concluído |
+| 10c | [`10c-script-prepare-shards.md`](10c-script-prepare-shards.md) | `scripts/v2/prepare_shards.py` | ✅ Concluído |
+| 10d | [`10d-script-build-count-tables.md`](10d-script-build-count-tables.md) | `scripts/v2/build_count_tables.py` | ✅ Concluído |
+| **11** | `11-piloto-60m-e-khaos-v2-150m.md` *(+ subcaps)* | `src/khaos_v2/train/` + `scripts/v2/` (piloto `60M` → `150M` → SFT `Qwen4` → GRPO `Muse 1.5`) | 🔜 Próximo |
 
-*(Nota: os `__init__.py` em `src/khaos_core/{nn,optim,data}` atualmente apenas re-exportam primitivas já documentadas do `v1` em `docs/14..22-*.md`, sem duplicar código — ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*
+*(Nota: os `__init__.py` de re-exportação e os `6` módulos da suíte universal de avaliação em `src/khaos_core/eval/{protocol,backends,tasks_pt,tasks_code,tasks_format,runner}.py` — documentados em conjunto em [`../eval-suite.md`](../eval-suite.md) porque servem tanto à `v1` quanto à `v2` — ficam fora da numeração individual `1..N` de `docs/v2/`. Ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*

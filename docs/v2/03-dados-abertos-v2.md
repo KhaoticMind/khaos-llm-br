@@ -27,7 +27,7 @@ Para que a avaliação da `Khaos-v2` na [suíte de 4 degraus](../eval-suite.md) 
 - `GigaVerbo v2`: o shard `train-00004-of-00056.parquet` fica fora do manifesto de treino do tokenizador (reservado para *held-out*).
 - `SciELO`: usa-se apenas os primeiros `80%` (`max_fraction = 0.8`); a cauda final de `20%` fica reservada para `bpb_scielo`.
 - `Wikipédia PT`: o shard `train-00005-of-00006.parquet` fica reservado para validação.
-- Todos os benchmarks oficiais (`calame-pt`, `mbpp`, `enem_challenge`, `bluex`, `assin2`, `m_hellaswag`, `m_arc`) estão explicitamente listados em `eval_excluded_benchmarks` e serão filtrados por n-gramas na etapa de geração de shards (Cap. 06).
+- Todos os benchmarks oficiais (`calame-pt`, `mbpp`, `enem_challenge`, `bluex`, `assin2`, `m_hellaswag`, `m_arc`) estão explicitamente listados em `eval_excluded_benchmarks` e são filtrados por `13`-gramas na etapa de geração de shards ([Cap. 10](10-shards-e-tabela-count-v2.md)).
 
 ---
 
@@ -36,7 +36,7 @@ Para que a avaliação da `Khaos-v2` na [suíte de 4 degraus](../eval-suite.md) 
 ### Dois presets no mesmo manifesto (`configs/v2/datasets_manifest.json`)
 Em vez de baixar dezenas de gigabytes sem necessidade (ou ter scripts separados para tokenizador e pré-treino), o manifesto define dois orçamentos explícitos:
 1. **`--preset tokenizer`** (`~350 MB` UTF-8 no total): usa o PT-BR já em disco e baixa apenas **`105 MB` brutos de Python** + **`55 MB` brutos de EN técnico** (~`51 MB` em disco após compressão Parquet `zstd`).
-2. **`--preset pretrain`** (usado depois no Cap. 06): expande o download das mesmas fontes para `~3,4 GB` brutos de Python + `~2,1 GB` brutos de EN (`~2,5 GB` no disco em Parquet `zstd`), suficiente para o piloto `60M` e o `Khaos-v2.0-150M`.
+2. **`--preset pretrain`** (usado no [Cap. 10](10-shards-e-tabela-count-v2.md)): expande o download das mesmas fontes para `~3,4 GB` brutos de Python + `~2,1 GB` brutos de EN (`~1,68 GB` em disco em Parquet `zstd`), suficiente para o piloto `60M` e o `Khaos-v2.0-150M`.
 
 ### Detalhe crítico de higiene em código (`normalize_raw_text`)
 Diferente de pipelines de texto corrido que fazem `.strip()` removendo espaços no início do arquivo, **`normalize_raw_text(..., preserve_leading_indent=True)` nunca remove espaços à esquerda em arquivos Python** — preservando integralmente a indentação (o que é essencial tanto para o tokenizador quanto para o pré-treino de código).

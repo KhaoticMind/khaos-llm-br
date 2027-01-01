@@ -10,9 +10,10 @@ Mantém 100% de reprodutibilidade e higiene de disco:
 from __future__ import annotations
 
 import gc
+import gzip
 import json
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import pyarrow as pa
@@ -158,6 +159,40 @@ def stream_texts_to_parquet_shards(
     return stats
 
 
+def _iter_hf_jsonl_gz(ds_id: str, col: str) -> Iterator[str] | None:
+    """Lê arquivos `.json.gz` / `.jsonl.gz` do Hub linha a linha sem limite de `pyarrow`.
+
+    Retorna `None` se o repositório não usar arquivos `.json.gz` (ex.: datasets Parquet
+    como `fineweb-edu`, que seguem pelo caminho padrão `datasets.load_dataset`).
+    """
+    from huggingface_hub import HfApi, HfFileSystem
+
+    api = HfApi()
+    files = sorted(
+        f
+        for f in api.list_repo_files(ds_id, repo_type="dataset")
+        if f.endswith((".json.gz", ".jsonl.gz"))
+    )
+    if not files:
+        return None
+
+    def _gen() -> Iterator[str]:
+        fs = HfFileSystem()
+        for fname in files:
+            uri = f"datasets/{ds_id}/{fname}"
+            with fs.open(uri, "rb") as raw_f, gzip.GzipFile(fileobj=raw_f, mode="rb") as gz:
+                for line in gz:
+                    try:
+                        obj = json.loads(line)
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    val = obj.get(col)
+                    if isinstance(val, str):
+                        yield val
+
+    return _gen()
+
+
 def download_hf_source(
     source_cfg: dict,
     *,
@@ -165,8 +200,6 @@ def download_hf_source(
     target_bytes: int,
 ) -> dict:
     """Abre um dataset Hugging Face em streaming e grava shards Parquet zstd locais."""
-    from datasets import load_dataset
-
     ds_id = source_cfg["hf_dataset"]
     cfg_name = source_cfg.get("hf_config")
     split = source_cfg.get("hf_split", "train")
@@ -185,8 +218,30 @@ def download_hf_source(
         except (OSError, json.JSONDecodeError):
             pass
 
-    ds = load_dataset(ds_id, name=cfg_name, split=split, streaming=True)
     preserve_indent = source_cfg.get("group") == "python"
+    source_meta = {
+        "hf_dataset": ds_id,
+        "hf_config": cfg_name,
+        "hf_split": split,
+        "license": source_cfg.get("license", ""),
+    }
+
+    # Caminho robusto para repositórios `.json.gz` (evita estouro de `block_size` no pyarrow)
+    jsonl_iter = _iter_hf_jsonl_gz(ds_id, col) if cfg_name is None else None
+    if jsonl_iter is not None:
+        return stream_texts_to_parquet_shards(
+            jsonl_iter,
+            out_dir,
+            target_bytes=target_bytes,
+            min_chars=int(source_cfg.get("min_chars", 80)),
+            max_chars=int(source_cfg.get("max_chars", 200_000)),
+            preserve_leading_indent=preserve_indent,
+            source_meta=source_meta,
+        )
+
+    from datasets import load_dataset
+
+    ds = load_dataset(ds_id, name=cfg_name, split=split, streaming=True)
     try:
         return stream_texts_to_parquet_shards(
             (row[col] for row in ds if col in row),
@@ -195,12 +250,7 @@ def download_hf_source(
             min_chars=int(source_cfg.get("min_chars", 80)),
             max_chars=int(source_cfg.get("max_chars", 200_000)),
             preserve_leading_indent=preserve_indent,
-            source_meta={
-                "hf_dataset": ds_id,
-                "hf_config": cfg_name,
-                "hf_split": split,
-                "license": source_cfg.get("license", ""),
-            },
+            source_meta=source_meta,
         )
     finally:
         del ds

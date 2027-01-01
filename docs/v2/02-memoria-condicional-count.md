@@ -48,11 +48,14 @@ O `.detach()` em `lm_head_weight` é obrigatório (lição do artigo `COUNT`): i
 ### Peça 4 — `CountFusionModule`
 Injeta $f_t$ no fluxo residual após as 2 primeiras camadas (`post_prelude`, padrão *Contextualized Gating* do `Engram`):
 
-$$\alpha_t = \sigma\!\left(\frac{\text{RMSNorm}(h_t) \cdot \text{RMSNorm}(W_K f_t)}{\sqrt{d}} + w_c \cdot \frac{\text{conf}_t}{10} + b_c\right) \cdot \mathbb{I}[\text{hit}_t]$$
+$$\text{conf}_t = \max_{j}(\text{log\_cnt}_{t,j}), \qquad k_t = W_K(\text{RMSNorm}(f_t))$$
+
+$$\alpha_t = \sigma\!\left(\frac{\text{RMSNorm}(h_t) \cdot \text{RMSNorm}(k_t)}{\sqrt{d}} + w_c \cdot \frac{\text{conf}_t}{10} + b_c\right) \cdot \mathbb{I}[\text{hit}_t]$$
 
 $$h_t \leftarrow h_t + \alpha_t \cdot W_V(\text{RMSNorm}(f_t))$$
 
 - **`table_dropout` (padrão `0,15`):** durante o treino, zera aleatoriamente `has_hit` em uma fração dos tokens para evitar colapso quando um contexto não existe na tabela ou ao trocar de cartucho.
+- **Contrato de normalização:** o lookup na tabela hash e a normalização `normalized_log_rate` ocorrem fora do módulo neural, no wrapper [`CountTable`](07b-wrapper-count-table.md). Ao combinar múltiplos cartuchos já normalizados com `mix_cartridge_packs`, passe `already_normalized=True` para evitar normalização dupla.
 - **Reuso sem duplicação:** importa `RMSNorm` diretamente do pacote congelado `llama_khaos.model.rmsnorm`.
 
 ---

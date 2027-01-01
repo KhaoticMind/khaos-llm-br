@@ -72,6 +72,7 @@ def mix_cartridge_packs(
     temperature: float = 1.0,
     priors: list[float] | None = None,
     normalize_confidence: bool = True,
+    already_normalized: bool = False,
 ) -> CountPackNp:
     """Combina `N >= 1` cartuchos `COUNT` por posição `(B, T)`.
 
@@ -79,6 +80,8 @@ def mix_cartridge_packs(
     - `packs`: lista de `CountPackNp` retornados por `CountTable.lookup_batch`.
     - `corpus_tokens`: número de tokens usados para construir cada tabela (para normalizar
       a confiança de cartuchos de portes distintos). Se `None`, assume `ref_tokens`.
+    - `already_normalized`: marque `True` quando os `packs` já vieram de `CountTable.lookup_*`
+      com `normalize_conf=True`, impedindo normalização dupla da confiança.
     - `policy`:
       - `"dynamic"`: softmax por token sobre `(order_bonus * max_order + conf_norm + prior) / T`,
         restrito aos cartuchos que tiveram *hit* (`max_order > 0`);
@@ -90,6 +93,8 @@ def mix_cartridge_packs(
     n_carts = len(packs)
     if n_carts == 0:
         raise ValueError("packs não pode estar vazio.")
+    if already_normalized:
+        normalize_confidence = False
     if corpus_tokens is None:
         toks = [ref_tokens] * n_carts
     else:

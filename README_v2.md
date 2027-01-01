@@ -63,11 +63,11 @@ khaos-llm-br/
 
 ---
 
-## 3. Decisões de Arquitetura (Estado Atual & Critérios de Congelamento)
+## 3. Decisões de Arquitetura (Congelada para `Khaos-v2.0`)
 
-O núcleo `src/khaos_v2/model/` só será congelado após o fechamento de **duas baterias de evidência** no Mini-Lab `22M` (`Muon LR = 6e-3`, `FP8`, régua uniforme `FP32` + avaliação conjunta de qualidade e latência):
+A arquitetura oficial da `Khaos-v2` está **congelada e implementada** em [`src/khaos_v2/model/`](src/khaos_v2/model/model.py) e [`configs/v2/models.json`](configs/v2/models.json) (ver o mapa didático completo em [`docs/v2/00-visao-geral-v2.md`](docs/v2/00-visao-geral-v2.md) e a justificativa em [`docs/v2/01-decisao-arquitetura-v2.md`](docs/v2/01-decisao-arquitetura-v2.md)): **backbone Llama denso com GQA + `QK-Norm` + `StaticKVCache` + `CountFusionModule` (`post_prelude`), treinado com `Muon + AdamW` e `FP8 tensorwise`**, na escada **`pilot_60m` (`60,8M`) → `khaos_v2_150m` (`152,2M`) → `khaos_v2_350m` (`351,3M`)**.
 
-### 3.1 O que já tem evidência sólida
+### 3.1 Evidências do Mini-Lab `22M–32M` que fundamentam o congelamento
 - **Otimizador & Precisão:** **`Muon` (`LR = 6e-3` em `22M`, ajustado por escala) + `FP8` tensorwise** (ganho consistente de `~0,05` nat sobre `LR = 1e-3` e aceleração real em Blackwell `sm_120`).
 - **Em arquiteturas recorrentes (`routed_loop`):**
   - **Fica:** `1ª volta universal`, `treino misto por token`, `--share-kv` (`1,0×` KV-cache), `DepthOutputNorm` e **adaptador único `1×512` SwiGLU (sem Router)** — mais simples e `+11,4%` mais rápido em `k=2` (`9,80` vs `10,92 ms/tok`) do que `4×128 + Router`.

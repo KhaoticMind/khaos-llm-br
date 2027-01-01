@@ -18,6 +18,9 @@ data = [
     "transformers>=4.46.0",
     "safetensors>=0.4.5",
 ]
+fp8 = [
+    "torchao>=0.10.0",
+]
 dev = [
     "pytest>=8.0.0",
     "ruff>=0.8.0",

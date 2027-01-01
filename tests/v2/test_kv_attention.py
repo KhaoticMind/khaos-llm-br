@@ -127,5 +127,8 @@ def test_static_kv_cache_overflow_and_memory_accounting() -> None:
     k = torch.randn(4, 2, 5, 16)
     v = torch.randn(4, 2, 5, 16)
     cache.update(0, k, v, start_pos=0)
+    with pytest.raises(ValueError, match="escrita contígua"):
+        cache.update(0, k, v, start_pos=5)
+    cache.advance(5)
     with pytest.raises(ValueError, match="excedeu max_seq_len"):
         cache.update(0, k, v, start_pos=5)

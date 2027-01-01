@@ -120,14 +120,11 @@ def main() -> None:
     for label, rep in full_audit.items():
         sp = rep["splits"]
         pr = rep["probes"]
+        parts = [f"{name}={info['bytes_per_token']:.3f}" for name, info in sp.items()]
+        if "python_projects" in sp:
+            parts.append(f"PyLin={sp['python_projects']['tokens_per_line']:.2f} tok/lin")
         print(
-            f"  {label:14s} | PT={sp['pt_general']['bytes_per_token']:.3f} | "
-            f"SciELO={sp['pt_scielo']['bytes_per_token']:.3f} | "
-            f"MBPP={sp['python_mbpp']['bytes_per_token']:.3f} | "
-            f"PyProj={sp['python_projects']['bytes_per_token']:.3f} "
-            f"({sp['python_projects']['tokens_per_line']:.2f} tok/lin) | "
-            f"JSON={sp['json_numbers']['bytes_per_token']:.3f} | "
-            f"EN={sp['en_tech']['bytes_per_token']:.3f} | "
+            f"  {label:14s} | {' | '.join(parts)} | "
             f"Ind4/8={pr['indent4_tokens']}/{pr['indent8_tokens']} | "
             f"2026={len(pr['digits_2026_tokens'])}d | "
             f"RT={rep['round_trip_pct']:.1f}%",

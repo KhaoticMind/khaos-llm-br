@@ -16,13 +16,13 @@ Conecta as tabelas [`CountTable`](07b-wrapper-count-table.md) em CPU RAM ao loop
 Converte a tupla NumPy `(tok_ids, weights, log_cnt, orders)` para tensores PyTorch no dispositivo-alvo (`non_blocking=True` em CUDA) e expõe os 3 modos causais de avaliação:
 - `"on"`: uso normal da tabela;
 - `"off"`: devolve `None`, desligando o `CountFusionModule`;
-- `"shuffled"`: embaralha os pacotes ao longo do eixo do tempo (mantendo a mesma distribuição marginal de *hits* e *conf*), provando que o modelo depende do conteúdo semântico real da tabela.
+- `"shuffled"`: controle causal **sem vazamento de futuro** — quando `B > 1`, permuta pacotes entre sequências distintas do lote (`axis=0`, sem ponto fixo) preservando a mesma posição temporal `t`; quando `B == 1`, desloca estritamente para o passado (zerando o início).
 
 ### `KFoldCountPrefetcher`
 Amostrador assíncrono em *background thread* com suporte a `with KFoldCountPrefetcher(...) as pf:`:
-1. Divide `train_data` em `K` quadrantes disjuntos (um para cada tabela em `fold_tables`).
+1. Divide `train_data` em `K` quadrantes disjuntos e **valida automaticamente a proveniência** de cada `fold_tables[q]` (`source_fingerprint`, `excl_start`, `excl_end`), rejeitando imediatamente qualquer inversão acidental de folds ou tabela de outro `train.bin`.
 2. A cada micro-lote sorteado em `_sample_one()`:
    - Escolhe um quadrante `q ∈ [0, K)` e garante que todas as janelas `[start, start + seq_len + 1)` fiquem **estritamente contidas** em `[q_start, q_end)`;
    - Consulta exclusivamente `fold_tables[q]` (construída com `excl_start=q_start, excl_end=q_end`);
    - Converte para tensores PyTorch e aplica `.pin_memory()` quando CUDA está disponível.
-3. Mantém uma fila limitada (`queue_size=4`) alimentada em paralelo enquanto a GPU treina; `next_batch(device)` entrega `(x, y, count_pack)` prontos para `forward()`, propagando qualquer exceção da thread trabalhadora sem travar o processo.
+3. Mantém uma fila limitada (`queue_size=4`) alimentada em paralelo enquanto a GPU treina; em caso de falha na thread trabalhadora, envia sentinela `_ERROR_SENTINEL` e `next_batch(device)` propaga a exceção sem risco de *deadlock*.

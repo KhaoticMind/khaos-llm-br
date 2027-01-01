@@ -62,4 +62,5 @@ print(f"FP8 ativo em {report.num_converted} camadas; {report.num_skipped} preser
 ```
 
 - `apply_fp8_training` devolve um `FP8ConversionReport` imutável com `converted_names` e `skipped_names` para registro automático nos logs e checkpoints.
-- Validado pelos testes em [`tests/v2/test_fp8.py`](../../tests/v2/test_fp8.py) (garantindo *weight tying* intacto, bloqueio de `lm_head` e `count_fusion`, e rejeição de camadas desalinhadas ou receitas inválidas).
+- **Restrição de hardware (`torch._scaled_mm`):** além de `in_features` e `out_features` serem múltiplos de `16`, a dimensão achatada de tokens do lote (`B * T`) durante *forward/backward* FP8 em CUDA também deve ser múltipla de `16` (naturalmente satisfeita em pré-treino com `T = 1024` ou `2048`).
+- Validado pelos testes em [`tests/v2/test_fp8.py`](../../tests/v2/test_fp8.py) e pelo passo real em CUDA sobre `pilot_60m` em [`tests/v2/test_khaos_v2_model.py`](../../tests/v2/test_khaos_v2_model.py).
