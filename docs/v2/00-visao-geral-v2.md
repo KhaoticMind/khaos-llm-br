@@ -40,6 +40,10 @@ Este diretório guarda a documentação técnica e didática da geração **Khao
 | 10b | [`10b-modulo-shards-v2.md`](10b-modulo-shards-v2.md) | `src/khaos_core/data/shards_v2.py` | ✅ Concluído |
 | 10c | [`10c-script-prepare-shards.md`](10c-script-prepare-shards.md) | `scripts/v2/prepare_shards.py` | ✅ Concluído |
 | 10d | [`10d-script-build-count-tables.md`](10d-script-build-count-tables.md) | `scripts/v2/build_count_tables.py` | ✅ Concluído |
-| **11** | `11-piloto-60m-e-khaos-v2-150m.md` *(+ subcaps)* | `src/khaos_v2/train/` + `scripts/v2/` (piloto `60M` → `150M` → SFT `Qwen4` → GRPO `Muse 1.5`) | 🔜 Próximo |
+| **11** | [`11-pretreino-v2.md`](11-pretreino-v2.md) | *Visão geral do loop de pré-treinamento (`pilot_60m` → `khaos_v2_150m`)* | 🔄 Em andamento |
+| 11a | [`11a-pretrain-config-v2.md`](11a-pretrain-config-v2.md) | `src/khaos_v2/train/config.py` | ✅ Concluído |
+| 11b | [`11b-trainer-v2.md`](11b-trainer-v2.md) | `src/khaos_v2/train/trainer.py` | ✅ Concluído |
+| 11c | [`11c-script-pretrain-v2.md`](11c-script-pretrain-v2.md) | `scripts/v2/pretrain.py` | ✅ Smoke test GPU ok |
+| **12** | `12-sft-e-grpo-v2.md` *(+ subcaps)* | SFT multi-turno + `<\|think\|>` (`Qwen4`) → GRPO offline (`Muse 1.5`) + servidor OpenAI | ⏳ Planejado |
 
 *(Nota: os `__init__.py` de re-exportação e os `6` módulos da suíte universal de avaliação em `src/khaos_core/eval/{protocol,backends,tasks_pt,tasks_code,tasks_format,runner}.py` — documentados em conjunto em [`../eval-suite.md`](../eval-suite.md) porque servem tanto à `v1` quanto à `v2` — ficam fora da numeração individual `1..N` de `docs/v2/`. Ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*
