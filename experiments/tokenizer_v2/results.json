@@ -1,0 +1,717 @@
+{
+  "elapsed_s": 86.9,
+  "vocab_size_target": 32768,
+  "results": {
+    "v1_16k": {
+      "name": "v1_16k",
+      "vocab_size": 16384,
+      "n_superword_tokens": 2,
+      "round_trip_pct": 100.0,
+      "vocab_used_eval_pct": 96.47,
+      "renyi_efficiency_a25": 0.5232,
+      "splits": {
+        "pt_general": {
+          "docs": 2476,
+          "bytes": 2163281,
+          "tokens": 458834,
+          "bytes_per_token": 4.7147,
+          "tokens_per_word": 1.3775,
+          "tokens_per_line": 57.2469
+        },
+        "pt_scielo": {
+          "docs": 200,
+          "bytes": 823942,
+          "tokens": 183301,
+          "bytes_per_token": 4.495,
+          "tokens_per_word": 1.5245,
+          "tokens_per_line": 56.3483
+        },
+        "python_mbpp": {
+          "docs": 257,
+          "bytes": 63410,
+          "tokens": 29171,
+          "bytes_per_token": 2.1737,
+          "tokens_per_word": 2.9609,
+          "tokens_per_line": 16.1077
+        },
+        "python_projects": {
+          "docs": 107,
+          "bytes": 436605,
+          "tokens": 203031,
+          "bytes_per_token": 2.1504,
+          "tokens_per_word": 4.3709,
+          "tokens_per_line": 15.1595
+        },
+        "json_numbers": {
+          "docs": 500,
+          "bytes": 79350,
+          "tokens": 40144,
+          "bytes_per_token": 1.9766,
+          "tokens_per_word": 3.6221,
+          "tokens_per_line": 10.036
+        },
+        "en_tech": {
+          "docs": 500,
+          "bytes": 2941650,
+          "tokens": 1025267,
+          "bytes_per_token": 2.8692,
+          "tokens_per_word": 2.151,
+          "tokens_per_line": 84.6768
+        }
+      },
+      "probes": {
+        "indent4_tokens": 1,
+        "indent8_tokens": 2,
+        "digits_2026_count": 2,
+        "digits_1500_count": 2,
+        "json_probe_len": 22,
+        "json_probe_tokens": [
+          "{\"",
+          "pro",
+          "jeto",
+          "\":",
+          "Ġ\"",
+          "K",
+          "ha",
+          "os",
+          "\",",
+          "Ġ\"",
+          "ano",
+          "\":",
+          "Ġ202",
+          "6",
+          ",",
+          "Ġ\""
+        ],
+        "py_probe_len": 27,
+        "py_probe_tokens": [
+          "ĠĠ",
+          "Ġ",
+          "Ġdef",
+          "Ġsoma",
+          "(",
+          "a",
+          ":",
+          "Ġint",
+          ",",
+          "Ġb",
+          ":",
+          "Ġint",
+          ")",
+          "Ġ-",
+          ">",
+          "Ġint"
+        ],
+        "pt_probe_len": 10,
+        "pt_probe_tokens": [
+          "A",
+          "ĠinteligÃªncia",
+          "Ġartificial",
+          "Ġno",
+          "ĠBrasil",
+          "Ġcresce",
+          "Ġa",
+          "Ġcada",
+          "Ġano",
+          "."
+        ]
+      },
+      "count_interaction": {
+        "pt_scielo": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.8,
+          "hit_ord34_pct": 23.1,
+          "target_in_top16_pct": 51.41,
+          "order_dist_pct": [
+            0.2,
+            31.0,
+            45.7,
+            15.82,
+            7.28
+          ]
+        },
+        "python_projects": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.96,
+          "hit_ord34_pct": 67.22,
+          "target_in_top16_pct": 77.33,
+          "order_dist_pct": [
+            0.04,
+            8.17,
+            24.57,
+            20.72,
+            46.5
+          ]
+        }
+      }
+    },
+    "regex_bpe_32k_d1": {
+      "name": "regex_bpe_32k_d1",
+      "vocab_size": 32768,
+      "n_superword_tokens": 18,
+      "round_trip_pct": 100.0,
+      "vocab_used_eval_pct": 88.96,
+      "renyi_efficiency_a25": 0.4745,
+      "splits": {
+        "pt_general": {
+          "docs": 2476,
+          "bytes": 2163281,
+          "tokens": 448567,
+          "bytes_per_token": 4.8226,
+          "tokens_per_word": 1.3467,
+          "tokens_per_line": 55.9659
+        },
+        "pt_scielo": {
+          "docs": 200,
+          "bytes": 823942,
+          "tokens": 180358,
+          "bytes_per_token": 4.5684,
+          "tokens_per_word": 1.5,
+          "tokens_per_line": 55.4436
+        },
+        "python_mbpp": {
+          "docs": 257,
+          "bytes": 63410,
+          "tokens": 20179,
+          "bytes_per_token": 3.1424,
+          "tokens_per_word": 2.0482,
+          "tokens_per_line": 11.1425
+        },
+        "python_projects": {
+          "docs": 107,
+          "bytes": 436605,
+          "tokens": 123277,
+          "bytes_per_token": 3.5417,
+          "tokens_per_word": 2.6539,
+          "tokens_per_line": 9.2046
+        },
+        "json_numbers": {
+          "docs": 500,
+          "bytes": 79350,
+          "tokens": 36061,
+          "bytes_per_token": 2.2004,
+          "tokens_per_word": 3.2537,
+          "tokens_per_line": 9.0152
+        },
+        "en_tech": {
+          "docs": 500,
+          "bytes": 2941650,
+          "tokens": 734777,
+          "bytes_per_token": 4.0035,
+          "tokens_per_word": 1.5415,
+          "tokens_per_line": 60.6852
+        }
+      },
+      "probes": {
+        "indent4_tokens": 1,
+        "indent8_tokens": 1,
+        "digits_2026_count": 4,
+        "digits_1500_count": 4,
+        "json_probe_len": 29,
+        "json_probe_tokens": [
+          "{\"",
+          "pro",
+          "jeto",
+          "\":",
+          "Ġ\"",
+          "K",
+          "ha",
+          "os",
+          "\",",
+          "Ġ\"",
+          "ano",
+          "\":",
+          "Ġ",
+          "2",
+          "0",
+          "2"
+        ],
+        "py_probe_len": 21,
+        "py_probe_tokens": [
+          "ĠĠĠĠ",
+          "def",
+          "Ġsoma",
+          "(",
+          "a",
+          ":",
+          "Ġint",
+          ",",
+          "Ġb",
+          ":",
+          "Ġint",
+          ")",
+          "Ġ->",
+          "Ġint",
+          ":Ċ",
+          "ĠĠĠĠĠĠĠĠ"
+        ],
+        "pt_probe_len": 10,
+        "pt_probe_tokens": [
+          "A",
+          "ĠinteligÃªncia",
+          "Ġartificial",
+          "Ġno",
+          "ĠBrasil",
+          "Ġcresce",
+          "Ġa",
+          "Ġcada",
+          "Ġano",
+          "."
+        ]
+      },
+      "count_interaction": {
+        "pt_scielo": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.56,
+          "hit_ord34_pct": 25.06,
+          "target_in_top16_pct": 52.11,
+          "order_dist_pct": [
+            0.44,
+            32.84,
+            41.66,
+            14.78,
+            10.28
+          ]
+        },
+        "python_projects": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.86,
+          "hit_ord34_pct": 33.66,
+          "target_in_top16_pct": 55.89,
+          "order_dist_pct": [
+            0.14,
+            29.45,
+            36.74,
+            19.44,
+            14.22
+          ]
+        }
+      }
+    },
+    "regex_bpe_32k_d3": {
+      "name": "regex_bpe_32k_d3",
+      "vocab_size": 32768,
+      "n_superword_tokens": 18,
+      "round_trip_pct": 100.0,
+      "vocab_used_eval_pct": 89.22,
+      "renyi_efficiency_a25": 0.4738,
+      "splits": {
+        "pt_general": {
+          "docs": 2476,
+          "bytes": 2163281,
+          "tokens": 444966,
+          "bytes_per_token": 4.8617,
+          "tokens_per_word": 1.3359,
+          "tokens_per_line": 55.5167
+        },
+        "pt_scielo": {
+          "docs": 200,
+          "bytes": 823942,
+          "tokens": 175946,
+          "bytes_per_token": 4.6829,
+          "tokens_per_word": 1.4634,
+          "tokens_per_line": 54.0873
+        },
+        "python_mbpp": {
+          "docs": 257,
+          "bytes": 63410,
+          "tokens": 20128,
+          "bytes_per_token": 3.1503,
+          "tokens_per_word": 2.043,
+          "tokens_per_line": 11.1143
+        },
+        "python_projects": {
+          "docs": 107,
+          "bytes": 436605,
+          "tokens": 122472,
+          "bytes_per_token": 3.5649,
+          "tokens_per_word": 2.6366,
+          "tokens_per_line": 9.1445
+        },
+        "json_numbers": {
+          "docs": 500,
+          "bytes": 79350,
+          "tokens": 32842,
+          "bytes_per_token": 2.4161,
+          "tokens_per_word": 2.9633,
+          "tokens_per_line": 8.2105
+        },
+        "en_tech": {
+          "docs": 500,
+          "bytes": 2941650,
+          "tokens": 719765,
+          "bytes_per_token": 4.087,
+          "tokens_per_word": 1.51,
+          "tokens_per_line": 59.4454
+        }
+      },
+      "probes": {
+        "indent4_tokens": 1,
+        "indent8_tokens": 1,
+        "digits_2026_count": 2,
+        "digits_1500_count": 2,
+        "json_probe_len": 24,
+        "json_probe_tokens": [
+          "{\"",
+          "pro",
+          "jeto",
+          "\":",
+          "Ġ\"",
+          "K",
+          "ha",
+          "os",
+          "\",",
+          "Ġ\"",
+          "ano",
+          "\":",
+          "Ġ",
+          "202",
+          "6",
+          ","
+        ],
+        "py_probe_len": 21,
+        "py_probe_tokens": [
+          "ĠĠĠĠ",
+          "def",
+          "Ġsoma",
+          "(",
+          "a",
+          ":",
+          "Ġint",
+          ",",
+          "Ġb",
+          ":",
+          "Ġint",
+          ")",
+          "Ġ->",
+          "Ġint",
+          ":Ċ",
+          "ĠĠĠĠĠĠĠĠ"
+        ],
+        "pt_probe_len": 10,
+        "pt_probe_tokens": [
+          "A",
+          "ĠinteligÃªncia",
+          "Ġartificial",
+          "Ġno",
+          "ĠBrasil",
+          "Ġcresce",
+          "Ġa",
+          "Ġcada",
+          "Ġano",
+          "."
+        ]
+      },
+      "count_interaction": {
+        "pt_scielo": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.44,
+          "hit_ord34_pct": 22.86,
+          "target_in_top16_pct": 50.84,
+          "order_dist_pct": [
+            0.56,
+            33.14,
+            43.44,
+            15.6,
+            7.26
+          ]
+        },
+        "python_projects": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.85,
+          "hit_ord34_pct": 32.76,
+          "target_in_top16_pct": 55.69,
+          "order_dist_pct": [
+            0.15,
+            29.57,
+            37.52,
+            19.01,
+            13.75
+          ]
+        }
+      }
+    },
+    "superbpe_32k_t28k": {
+      "name": "superbpe_32k_t28k",
+      "vocab_size": 32768,
+      "n_superword_tokens": 4237,
+      "round_trip_pct": 100.0,
+      "vocab_used_eval_pct": 84.48,
+      "renyi_efficiency_a25": 0.4827,
+      "splits": {
+        "pt_general": {
+          "docs": 2476,
+          "bytes": 2163281,
+          "tokens": 434610,
+          "bytes_per_token": 4.9775,
+          "tokens_per_word": 1.3048,
+          "tokens_per_line": 54.2246
+        },
+        "pt_scielo": {
+          "docs": 200,
+          "bytes": 823942,
+          "tokens": 174989,
+          "bytes_per_token": 4.7085,
+          "tokens_per_word": 1.4554,
+          "tokens_per_line": 53.7931
+        },
+        "python_mbpp": {
+          "docs": 257,
+          "bytes": 63410,
+          "tokens": 19236,
+          "bytes_per_token": 3.2964,
+          "tokens_per_word": 1.9525,
+          "tokens_per_line": 10.6218
+        },
+        "python_projects": {
+          "docs": 107,
+          "bytes": 436605,
+          "tokens": 119488,
+          "bytes_per_token": 3.654,
+          "tokens_per_word": 2.5723,
+          "tokens_per_line": 8.9217
+        },
+        "json_numbers": {
+          "docs": 500,
+          "bytes": 79350,
+          "tokens": 35769,
+          "bytes_per_token": 2.2184,
+          "tokens_per_word": 3.2274,
+          "tokens_per_line": 8.9422
+        },
+        "en_tech": {
+          "docs": 500,
+          "bytes": 2941650,
+          "tokens": 712377,
+          "bytes_per_token": 4.1293,
+          "tokens_per_word": 1.4945,
+          "tokens_per_line": 58.8352
+        }
+      },
+      "probes": {
+        "indent4_tokens": 1,
+        "indent8_tokens": 1,
+        "digits_2026_count": 4,
+        "digits_1500_count": 4,
+        "json_probe_len": 29,
+        "json_probe_tokens": [
+          "{\"",
+          "pro",
+          "jeto",
+          "\":",
+          "Ġ\"",
+          "K",
+          "ha",
+          "os",
+          "\",",
+          "Ġ\"",
+          "ano",
+          "\":",
+          "Ġ",
+          "2",
+          "0",
+          "2"
+        ],
+        "py_probe_len": 21,
+        "py_probe_tokens": [
+          "ĠĠĠĠ",
+          "def",
+          "Ġsoma",
+          "(",
+          "a",
+          ":",
+          "Ġint",
+          ",",
+          "Ġb",
+          ":",
+          "Ġint",
+          ")",
+          "Ġ->",
+          "Ġint",
+          ":Ċ",
+          "ĠĠĠĠĠĠĠĠ"
+        ],
+        "pt_probe_len": 8,
+        "pt_probe_tokens": [
+          "A",
+          "ĠinteligÃªncia",
+          "Ġartificial",
+          "ĠnoĠBrasil",
+          "Ġcresce",
+          "ĠaĠcada",
+          "Ġano",
+          "."
+        ]
+      },
+      "count_interaction": {
+        "pt_scielo": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.54,
+          "hit_ord34_pct": 21.19,
+          "target_in_top16_pct": 49.26,
+          "order_dist_pct": [
+            0.46,
+            34.52,
+            43.83,
+            12.44,
+            8.75
+          ]
+        },
+        "python_projects": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.82,
+          "hit_ord34_pct": 31.8,
+          "target_in_top16_pct": 54.12,
+          "order_dist_pct": [
+            0.18,
+            31.25,
+            36.77,
+            18.87,
+            12.92
+          ]
+        }
+      }
+    },
+    "superbpe_32k_t26k": {
+      "name": "superbpe_32k_t26k",
+      "vocab_size": 32768,
+      "n_superword_tokens": 5840,
+      "round_trip_pct": 100.0,
+      "vocab_used_eval_pct": 82.17,
+      "renyi_efficiency_a25": 0.4837,
+      "splits": {
+        "pt_general": {
+          "docs": 2476,
+          "bytes": 2163281,
+          "tokens": 435224,
+          "bytes_per_token": 4.9705,
+          "tokens_per_word": 1.3066,
+          "tokens_per_line": 54.3012
+        },
+        "pt_scielo": {
+          "docs": 200,
+          "bytes": 823942,
+          "tokens": 175402,
+          "bytes_per_token": 4.6974,
+          "tokens_per_word": 1.4588,
+          "tokens_per_line": 53.9201
+        },
+        "python_mbpp": {
+          "docs": 257,
+          "bytes": 63410,
+          "tokens": 19231,
+          "bytes_per_token": 3.2973,
+          "tokens_per_word": 1.952,
+          "tokens_per_line": 10.619
+        },
+        "python_projects": {
+          "docs": 107,
+          "bytes": 436605,
+          "tokens": 117606,
+          "bytes_per_token": 3.7124,
+          "tokens_per_word": 2.5318,
+          "tokens_per_line": 8.7812
+        },
+        "json_numbers": {
+          "docs": 500,
+          "bytes": 79350,
+          "tokens": 35769,
+          "bytes_per_token": 2.2184,
+          "tokens_per_word": 3.2274,
+          "tokens_per_line": 8.9422
+        },
+        "en_tech": {
+          "docs": 500,
+          "bytes": 2941650,
+          "tokens": 716170,
+          "bytes_per_token": 4.1075,
+          "tokens_per_word": 1.5025,
+          "tokens_per_line": 59.1485
+        }
+      },
+      "probes": {
+        "indent4_tokens": 1,
+        "indent8_tokens": 1,
+        "digits_2026_count": 4,
+        "digits_1500_count": 4,
+        "json_probe_len": 29,
+        "json_probe_tokens": [
+          "{\"",
+          "pro",
+          "jeto",
+          "\":",
+          "Ġ\"",
+          "K",
+          "ha",
+          "os",
+          "\",",
+          "Ġ\"",
+          "ano",
+          "\":",
+          "Ġ",
+          "2",
+          "0",
+          "2"
+        ],
+        "py_probe_len": 21,
+        "py_probe_tokens": [
+          "ĠĠĠĠ",
+          "def",
+          "Ġsoma",
+          "(",
+          "a",
+          ":",
+          "Ġint",
+          ",",
+          "Ġb",
+          ":",
+          "Ġint",
+          ")",
+          "Ġ->",
+          "Ġint",
+          ":Ċ",
+          "ĠĠĠĠĠĠĠĠ"
+        ],
+        "pt_probe_len": 8,
+        "pt_probe_tokens": [
+          "A",
+          "ĠinteligÃªncia",
+          "Ġartificial",
+          "ĠnoĠBrasil",
+          "Ġcresce",
+          "ĠaĠcada",
+          "Ġano",
+          "."
+        ]
+      },
+      "count_interaction": {
+        "pt_scielo": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.57,
+          "hit_ord34_pct": 21.31,
+          "target_in_top16_pct": 49.15,
+          "order_dist_pct": [
+            0.43,
+            35.03,
+            43.24,
+            12.65,
+            8.65
+          ]
+        },
+        "python_projects": {
+          "num_keys": 400000,
+          "hit_any_pct": 99.8,
+          "hit_ord34_pct": 31.58,
+          "target_in_top16_pct": 53.95,
+          "order_dist_pct": [
+            0.2,
+            31.55,
+            36.67,
+            18.94,
+            12.64
+          ]
+        }
+      }
+    }
+  }
+}

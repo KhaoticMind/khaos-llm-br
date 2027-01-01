@@ -69,6 +69,9 @@ Os capítulos estão numerados em **ordem de leitura**: cada um responde a uma p
 
 - **[30 — Benchmark ENEM Challenge (`0-shot`) e Auditoria de Viés](30-benchmark-enem.md)** — avaliação reprodutível (`eduagarcia/enem_challenge`, `1.431` questões) com 4 métricas: **Base `acc_pmi = 23,83%`** vs. **SFT `acc_pmi = 23,48%`** (zero *catastrophic forgetting*!) e ganho em `acc_letter` (`17,68% → 19,43%`)!
 
-## Apêndice — Laboratório de Ideias *(pós-v1)*
+## Apêndice — Curadoria Científica, Avaliação Universal e `Khaos-v2` *(pós-v1)*
 
+- **[32 — Curadoria de Dados Científicos e Licenças (`SciELO` + `BDTD`)](32-curadoria-dados-e-licencas.md)** — pipeline auditável (`curation/collect_scielo.py`, `curation/collect_bdtd.py`, zero NC/ND, JATS XML e PDF limpo estratificado em 8 áreas CNPq; ver [`curation/README.md`](../curation/README.md)).
+- **[Suíte Universal de Avaliação (4 Degraus)](eval-suite.md)** — protocolo unificado (`src/khaos_core/eval/` + `scripts/eval_suite.py`, backends `hf | lab | openai`) cobrindo PT-BR, Python executável (`MBPP`) e JSON/RAG determinístico.
+- **[Diário Técnico e Mapa de Criação da `Khaos-v2`](v2/00-visao-geral-v2.md)** — índice ordenado de todos os módulos produtivos de `khaos_core` e `khaos_v2` (começando por [`01-decisao-arquitetura-v2.md`](v2/01-decisao-arquitetura-v2.md), [`02-memoria-condicional-count.md`](v2/02-memoria-condicional-count.md) e [`03-dados-abertos-v2.md`](v2/03-dados-abertos-v2.md)).
 - **[Experimentos Futuros (`v2` e Mini-Lab `20M`)](experimentos-futuros.md)** — caderno de ideias arquiteturais (Looped Transformer com `RMSNorm` por volta, skip direto de `x0`, residual de 2ª ordem, *Depth-wise RNN*, atenção híbrida, MoE, *reasoning*, *reasoning effort* e visão multimodal) e mapa de escala (`0.3B`–`1B`).

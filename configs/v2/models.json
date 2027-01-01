@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "description": "Perfis oficiais da escada de escala Khaos-v2 (dense + QK-Norm + COUNT post_prelude + BPE 32.768).",
+  "profiles": {
+    "pilot_60m": {
+      "notes": "Piloto intermediário (~60,84M params, ~3-4h na RTX 5060 Ti) para validar BPE 32k, normalized_log_rate nativa, QK-Norm, Muon+FP8 e curva de escala antes do 150M.",
+      "vocab_size": 32768,
+      "hidden_size": 512,
+      "intermediate_size": 1344,
+      "num_hidden_layers": 16,
+      "num_attention_heads": 8,
+      "num_key_value_heads": 2,
+      "max_position_embeddings": 1024,
+      "rope_theta": 10000.0,
+      "rms_norm_eps": 1e-5,
+      "use_qk_norm": true,
+      "tie_word_embeddings": true,
+      "count_injection": "post_prelude",
+      "count_prelude_layers": 2,
+      "count_table_dropout": 0.15,
+      "recommended_training": {
+        "target_tokens": 1500000000,
+        "muon_lr": 0.004,
+        "adam_lr": 0.0015,
+        "weight_decay": 0.1
+      }
+    },
+    "khaos_v2_150m": {
+      "notes": "Marco principal local (~152,21M params, +51% sobre Khaos-v1 100M, ~18-26h na RTX 5060 Ti) destinado ao ciclo completo pré-treino -> SFT Qwen4 -> GRPO offline Muse 1.5.",
+      "vocab_size": 32768,
+      "hidden_size": 768,
+      "intermediate_size": 2048,
+      "num_hidden_layers": 20,
+      "num_attention_heads": 12,
+      "num_key_value_heads": 4,
+      "max_position_embeddings": 2048,
+      "rope_theta": 10000.0,
+      "rms_norm_eps": 1e-5,
+      "use_qk_norm": true,
+      "tie_word_embeddings": true,
+      "count_injection": "post_prelude",
+      "count_prelude_layers": 2,
+      "count_table_dropout": 0.15,
+      "recommended_training": {
+        "target_tokens": 3500000000,
+        "muon_lr": 0.003,
+        "adam_lr": 0.001,
+        "weight_decay": 0.1
+      }
+    },
+    "khaos_v2_350m": {
+      "notes": "Escala futura (~351,34M params) após validação completa do Khaos-v2.0-150M na suíte de 4 degraus.",
+      "vocab_size": 32768,
+      "hidden_size": 1024,
+      "intermediate_size": 2816,
+      "num_hidden_layers": 28,
+      "num_attention_heads": 16,
+      "num_key_value_heads": 4,
+      "max_position_embeddings": 2048,
+      "rope_theta": 10000.0,
+      "rms_norm_eps": 1e-5,
+      "use_qk_norm": true,
+      "tie_word_embeddings": true,
+      "count_injection": "post_prelude",
+      "count_prelude_layers": 2,
+      "count_table_dropout": 0.15,
+      "recommended_training": {
+        "target_tokens": 10000000000,
+        "muon_lr": 0.002,
+        "adam_lr": 0.0006,
+        "weight_decay": 0.1
+      }
+    }
+  }
+}

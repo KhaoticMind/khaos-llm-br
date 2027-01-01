@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "description": "Manifesto oficial de fontes 100% abertas (zero scraping) da Khaos-v2 (PT-BR + Python + EN técnico).",
+  "mixture_weights": {
+    "pt_br": 0.55,
+    "python": 0.30,
+    "en_tech": 0.15
+  },
+  "presets": {
+    "tokenizer": {
+      "description": "Amostra estratificada (~350 MB UTF-8) para treino do tokenizador oficial Regex-BPE 32.768.",
+      "target_bytes": {
+        "pt_gigaverbo": 136314880,
+        "pt_scielo": 36700160,
+        "pt_wiki": 17825792,
+        "pt_bdtd": 8388608,
+        "python_codeparrot": 110100480,
+        "en_fineweb_edu": 57671680
+      }
+    },
+    "pretrain": {
+      "description": "Volume para shards do piloto 60M (1,2B-1,5B tok) e Khaos-v2.0-150M (3B-4B tok), ~2,5 GB novos em Parquet zstd.",
+      "target_bytes": {
+        "python_codeparrot": 3400000000,
+        "en_fineweb_edu": 2100000000
+      }
+    }
+  },
+  "sources": {
+    "pt_gigaverbo": {
+      "group": "pt_br",
+      "origin": "local",
+      "reproduce_with": "scripts/download_data.py (ver docs/08-dados-abertos.md)",
+      "hf_dataset": "TucanoBR/GigaVerbo-v2",
+      "license": "Mix aberto (ver configs/datasets_manifest.json da v1)",
+      "local_paths": [
+        "data/raw/gigaverbo-v2/edu_high/train-00000-of-00056.parquet",
+        "data/raw/gigaverbo-v2/edu_high/train-00001-of-00056.parquet",
+        "data/raw/gigaverbo-v2/edu_high/train-00002-of-00056.parquet"
+      ],
+      "text_column": "text",
+      "max_fraction": 1.0,
+      "eval_reserved_note": "Shard train-00004-of-00056.parquet mantido fora do treino do tokenizador para held-out."
+    },
+    "pt_scielo": {
+      "group": "pt_br",
+      "origin": "local",
+      "reproduce_with": "curation/collect_scielo.py (ver docs/32-curadoria-dados-e-licencas.md e curation/README.md)",
+      "hf_dataset": "SciELO Brasil (coleta OAI-PMH CC-BY)",
+      "license": "CC-BY-4.0",
+      "local_paths": [
+        "data/curated/scielo/scielo_cc_by.parquet"
+      ],
+      "text_column": "text",
+      "max_fraction": 0.8,
+      "eval_reserved_note": "Cauda final de 20% reservada exclusivamente para bpb_scielo e auditoria held-out."
+    },
+    "pt_wiki": {
+      "group": "pt_br",
+      "origin": "local",
+      "reproduce_with": "scripts/download_data.py (ver docs/08-dados-abertos.md)",
+      "hf_dataset": "wikimedia/wikipedia (20231101.pt)",
+      "license": "CC-BY-SA-4.0 / GFDL",
+      "local_paths": [
+        "data/raw/wikipedia-pt/train-00000-of-00006.parquet",
+        "data/raw/wikipedia-pt/train-00001-of-00006.parquet",
+        "data/raw/wikipedia-pt/train-00002-of-00006.parquet",
+        "data/raw/wikipedia-pt/train-00003-of-00006.parquet",
+        "data/raw/wikipedia-pt/train-00004-of-00006.parquet"
+      ],
+      "text_column": "text",
+      "max_fraction": 1.0,
+      "eval_reserved_note": "Shard train-00005-of-00006.parquet reservado para validação."
+    },
+    "pt_bdtd": {
+      "group": "pt_br",
+      "origin": "local",
+      "reproduce_with": "curation/collect_bdtd.py (ver docs/32-curadoria-dados-e-licencas.md e curation/README.md)",
+      "hf_dataset": "BDTD Brasil (teses/dissertações abertas)",
+      "license": "CC0 / CC-BY / CC-BY-SA",
+      "local_paths": [
+        "data/curated/bdtd/bdtd_public_domain_cc0.parquet",
+        "data/curated/bdtd/bdtd_cc_by.parquet",
+        "data/curated/bdtd/bdtd_cc_by_sa.parquet"
+      ],
+      "text_column": "text",
+      "max_fraction": 1.0,
+      "eval_reserved_note": "Usado como reforço acadêmico em PT-BR."
+    },
+    "python_codeparrot": {
+      "group": "python",
+      "origin": "huggingface_stream",
+      "hf_dataset": "codeparrot/codeparrot-clean",
+      "hf_config": null,
+      "hf_split": "train",
+      "license": "Licenças permissivas originais dos repositórios GitHub (via codeparrot-clean)",
+      "text_column": "content",
+      "out_dir": "data/raw/v2/python_codeparrot",
+      "min_chars": 80,
+      "max_chars": 200000,
+      "eval_reserved_note": "Deduplicação contra MBPP obrigatória na etapa de shards; projetos PyPI de teste ficam fora."
+    },
+    "en_fineweb_edu": {
+      "group": "en_tech",
+      "origin": "huggingface_stream",
+      "hf_dataset": "HuggingFaceFW/fineweb-edu",
+      "hf_config": "sample-10BT",
+      "hf_split": "train",
+      "license": "ODC-By-1.0",
+      "text_column": "text",
+      "out_dir": "data/raw/v2/en_fineweb_edu",
+      "min_chars": 150,
+      "max_chars": 200000,
+      "eval_reserved_note": "Últimos documentos de cada descarga mantidos disjuntos do held-out en_tech."
+    }
+  },
+  "eval_excluded_benchmarks": [
+    "NOVA-vision-language/calame-pt",
+    "google-research-datasets/mbpp",
+    "eduagarcia/enem_challenge",
+    "portuguese-benchmark-datasets/bluex",
+    "nilc-nlp/assin2",
+    "alexandrainst/m_hellaswag",
+    "alexandrainst/m_arc"
+  ]
+}

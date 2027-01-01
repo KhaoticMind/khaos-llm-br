@@ -20,7 +20,7 @@ O **Khaos-v2** nasce com uma ambição diferente: construir um modelo compacto (
 3. **Raciocínio Curto Estruturado (lógica e matemática escolar em PT-BR):**
    - Problemas curtos passo a passo com resposta final verificável programaticamente.
 
-> **Premissa de runtime:** diferente do v1, o **Khaos-v2 NÃO tem como prioridade compatibilidade com o `llama.cpp` stock**. Isso libera experimentação arquitetural real (ex.: compartilhamento de KV-cache entre voltas, *early exit* adaptativo por token, memória condicional externa `COUNT`, ou um runtime/fork próprio no futuro).
+> **Premissa de runtime (incompatibilidade deliberada com `llama.cpp` *stock*):** diferente do `Khaos-v1` (que permanece 100% compatível com GGUF / `llama.cpp` padrão), a **`Khaos-v2` NÃO será compatível com o `llama.cpp` *stock*** porque depende do barramento de memória externa `COUNT` (lookup em tempo real nos cartuchos `.npz` em RAM + `CountFusionModule` pós-`prelude`). A `Khaos-v2` rodará em **runtime próprio (`PyTorch + motor C++ COUNT`)** com CLI e servidor HTTP padrão OpenAI (e eventual runtime C++/fork no futuro). Ver [`docs/v2/01-decisao-arquitetura-v2.md`](docs/v2/01-decisao-arquitetura-v2.md).
 
 ---
 
@@ -106,13 +106,20 @@ Para os 10% finais do pré-treino, queremos testar [documentos integrais em pt-B
 
 > **Higiene obrigatória (lição da auditoria):** aplicar **deduplicação cruzada por n-grama** (ex.: 13–32 tokens) entre treino, validação e benchmarks públicos para eliminar contaminação parcial.
 
-### 4.3 Geração Sintética Local com Verificação Automática (*Rejection Sampling*)
-Usar modelos abertos rodando localmente na RTX 5060 Ti **não** para volume bruto de pré-treino, mas para gerar dados de **altíssima densidade** para *annealing* e *SFT*:
-1. **Python explicado em PT-BR (verificado por `pytest`):** gerar `(enunciado PT-BR → explicação curta → função Python → testes assert)` e executar cada exemplo em sandbox; **só entra no dataset o que passa nos testes**.
-2. **Lógica & Matemática curta em PT-BR:** problemas passo a passo com checagem programática da resposta final.
-3. **Leitura ancorada (RAG) & Extração JSON em PT-BR:** a partir de parágrafos reais (GigaVerbo/SciELO/Wikipédia), gerar perguntas/respostas e extrações JSON estritamente sustentadas pelo texto, validando o schema JSON automaticamente.
+### 4.3 Distilação Verificada (`Qwen4-35B-A3B`) + GRPO Offline Híbrido (`Muse-Glimmer-1.5-30B` + Sandbox)
 
-*Sempre registrar: nome/revisão/licença do modelo gerador, prompts exatos, seed e taxa de aprovação dos filtros.*
+Os dois modelos locais possuem licença **`Apache 2.0`** (100% compatível com o repositório aberto) e se complementam em papéis distintos — **sem nunca precisarem ocupar a GPU ao mesmo tempo**:
+
+1. **Geração Sintética + *Rejection Sampling* para *Annealing* e SFT (`Qwen/Qwen4-35B-A3B`, MoE `~3,8B` ativos/token):**
+   - **Python explicado em PT-BR (verificado por `pytest`):** gerar `(enunciado PT-BR → explicação curta → função Python → testes assert)` e executar cada exemplo em sandbox; **só entra no dataset o que passa nos testes**.
+   - **Lógica & Matemática curta em PT-BR:** problemas passo a passo com checagem programática da resposta final.
+   - **Leitura ancorada (RAG) & Extração JSON em PT-BR:** a partir de parágrafos reais (GigaVerbo/SciELO/Wikipédia), gerar perguntas/respostas (incluindo recusas `"não consta no texto"`) e extrações JSON estritamente sustentadas pelo texto, validando o schema automaticamente.
+2. **GRPO Offline em Rodadas (*Iterative Offline GRPO*, após SFT atingir `pass@8 > 0`):**
+   - **Fase A (só `Khaos-v2` na GPU):** gera `G = 4` ou `8` respostas por prompt e grava `rollouts.jsonl`.
+   - **Fase B (só o Juiz `meta-models/Muse-Glimmer-1.5-30B` + verificadores em Python):** pontua cada resposta de `0` a `10` com rubrica fechada (veracidade/ancoragem ao contexto, clareza em PT-BR, completude, concisão e formato — somada à nota determinística de sandbox em código/JSON) e grava `scored.jsonl`. Usar família diferente da do gerador reduz *self-preference bias*.
+   - **Fase C (só `Khaos-v2` na GPU):** atualiza a política com vantagem relativa dentro do grupo (`(nota_i − média) / dp`) + penalidade KL (sem rede *Critic* do PPO, cabendo com folga nos 16 GB da RTX 5060 Ti).
+
+*Sempre registrar: nome/revisão/licença do modelo gerador e do juiz, rubrica/prompts exatos, seed e taxa de aprovação dos filtros.*
 
 ---
 
@@ -136,7 +143,7 @@ Todos os benchmarks são executados pelo avaliador unificado em [`src/khaos_core
 - [x] Prototipar e avaliar Linha #11 (`COUNT` + cartucho `SciELO` + controle decisivo `dense_16L + COUNT` em 3 seeds) no Mini-Lab `22M`
 - [x] Implementar e rodar a suíte unificada de 4 degraus (`src/khaos_core/eval/` + `scripts/eval_suite.py` + `docs/eval-suite.md`) nos 5 modelos locais
 - [x] Congelar decisão arquitetural em [`docs/v2/01-decisao-arquitetura-v2.md`](docs/v2/01-decisao-arquitetura-v2.md) (`dense + COUNT post_prelude` + `normalized_log_rate` em `src/khaos_core/nn/count_memory.py` + validação multi-cartucho nas 3 seeds do `count_dense_16L`)
-- [ ] Implementar `src/khaos_v2/model/` (`KhaosV2Config` + montagem top-down + KV-cache) e promover `Muon + FP8` para `src/khaos_core/optim/`
-- [ ] Treinar e auditar Tokenizador v2 (`BPE 32.768`, PT-BR + Python + EN técnico)
-- [ ] Construir pipeline deduplicado de pré-treino + gerador sintético local com *rejection sampling*
-- [ ] Pré-treino `Khaos-v2` (`350M–500M`) + *annealing* + SFT + relatório completo na suíte de 4 degraus
+- [x] Implementar download controlado (`configs/v2/datasets_manifest.json`, `scripts/v2/download_data.py`) e treinar/auditar o Tokenizador Oficial `Regex-BPE 32.768` (`scripts/v2/train_tokenizer.py`, ver [`docs/v2/03`](docs/v2/03-dados-abertos-v2.md) e [`docs/v2/04`](docs/v2/04-tokenizador-v2.md))
+- [x] Promover `FP8` (`05`), `Muon` (`06`), motor C++17 `COUNT` (`07`), `KV-Cache` + `QK-Norm` (`08`) e montar `KhaosV2ForCausalLM` (`configs/v2/models.json`, `src/khaos_v2/model/`, ver [`docs/v2/09-modelo-khaos-v2.md`](docs/v2/09-modelo-khaos-v2.md))
+- [ ] Construir pipeline deduplicado de pré-treino (`PT-BR + Python aberto + EN técnico`) + tabela `COUNT` + gerador sintético verificado (`Qwen4-35B-A3B`)
+- [ ] Pré-treino piloto `pilot_60m` (`1,2B–1,5B` tok) → `Khaos-v2.0-150M` (`3B–4B` tok) → SFT verificado → GRPO offline híbrido (`Muse-Glimmer-1.5-30B` juiz `0–10` + sandbox) → escalar para `350M` se validado na suíte de 4 degraus
