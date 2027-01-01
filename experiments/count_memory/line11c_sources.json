@@ -1,0 +1,191 @@
+{
+  "python": [
+    {
+      "name": "requests",
+      "version": "2.32.3",
+      "filename": "requests-2.32.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/63/70/2bf7780ad2d390a8d301ad0b550f1581eadbd9a20f896afe06353c2a2913/requests-2.32.3.tar.gz",
+      "sha256": "55365417734eb18255590a9ff9eb97e9e1da868d4ccd6402399eaf68af20a760",
+      "license": "Apache-2.0",
+      "root": "src/requests",
+      "split": "cart"
+    },
+    {
+      "name": "click",
+      "version": "8.1.7",
+      "filename": "click-8.1.7.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/96/d3/f04c7bfcf5c1862a2a5b845c6b2b360488cf47af55dfa79c98f6a6bf98b5/click-8.1.7.tar.gz",
+      "sha256": "ca9853ad459e787e2192211578cc907e7594e294c7ccc834310722b41b9ca6de",
+      "license": "BSD-3-Clause",
+      "root": "src/click",
+      "split": "cart"
+    },
+    {
+      "name": "attrs",
+      "version": "24.2.0",
+      "filename": "attrs-24.2.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/fc/0f/aafca9af9315aee06a89ffde799a10a582fe8de76c563ee80bbcdc08b3fb/attrs-24.2.0.tar.gz",
+      "sha256": "5cfb1b9148b5b086569baec03f20d7b6bf3bcacc9a42bebf87ffaaca362f6346",
+      "license": "MIT",
+      "root": "src",
+      "split": "cart"
+    },
+    {
+      "name": "flask",
+      "version": "3.0.3",
+      "filename": "flask-3.0.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/41/e1/d104c83026f8d35dfd2c261df7d64738341067526406b40190bc063e829a/flask-3.0.3.tar.gz",
+      "sha256": "ceb27b0af3823ea2737928a4d99d125a06175b8512c445cbd9a9ce200ef76842",
+      "license": "BSD-3-Clause",
+      "root": "src/flask",
+      "split": "cart"
+    },
+    {
+      "name": "jinja2",
+      "version": "3.1.4",
+      "filename": "jinja2-3.1.4.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/ed/55/39036716d19cab0747a5020fc7e907f362fbf48c984b14e62127f7e68e5d/jinja2-3.1.4.tar.gz",
+      "sha256": "4a3aee7acbbe7303aede8e9648d13b8bf88a429282aa6122a993f0ac800cb369",
+      "license": "BSD-3-Clause",
+      "root": "src/jinja2",
+      "split": "cart"
+    },
+    {
+      "name": "httpx",
+      "version": "0.27.2",
+      "filename": "httpx-0.27.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/78/82/08f8c936781f67d9e6b9eeb8a0c8b4e406136ea4c3d1f89a5db71d42e0e6/httpx-0.27.2.tar.gz",
+      "sha256": "f7c2be1d2f3c3c3160d441802406b206c2b76f5947b11115e6df10c6c65e66c2",
+      "license": "BSD-3-Clause",
+      "root": "httpx",
+      "split": "test"
+    },
+    {
+      "name": "rich",
+      "version": "13.9.4",
+      "filename": "rich-13.9.4.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/ab/3a/0316b28d0761c6734d6bc14e770d85506c986c85ffb239e688eeaab2c2bc/rich-13.9.4.tar.gz",
+      "sha256": "439594978a49a09530cff7ebc4b5c7103ef57baf48d5ea3184f21d9a2befa098",
+      "license": "MIT",
+      "root": "rich",
+      "split": "cart"
+    },
+    {
+      "name": "black",
+      "version": "24.10.0",
+      "filename": "black-24.10.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/d8/0d/cc2fb42b8c50d80143221515dd7e4766995bd07c56c9a3ed30baf080b6dc/black-24.10.0.tar.gz",
+      "sha256": "846ea64c97afe3bc677b761787993be4991810ecc7a4a937816dd6bddedc4875",
+      "license": "MIT",
+      "root": "src",
+      "split": "cart"
+    },
+    {
+      "name": "pytest",
+      "version": "8.3.3",
+      "filename": "pytest-8.3.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/8b/6c/62bbd536103af674e227c41a8f3dcd022d591f6eed5facb5a0f31ee33bbc/pytest-8.3.3.tar.gz",
+      "sha256": "70b98107bd648308a7952b06e6ca9a50bc660be218d53c257cc1fc94fda10181",
+      "license": "MIT",
+      "root": "src",
+      "split": "cart"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.9.2",
+      "filename": "pydantic-2.9.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/a9/b7/d9e3f12af310e1120c21603644a1cd86f59060e040ec5c3a80b8f05fae30/pydantic-2.9.2.tar.gz",
+      "sha256": "d155cef71265d1e9807ed1c32b4c8deec042a44a50a4188b25ac67ecd81a9c0f",
+      "license": "MIT",
+      "root": "pydantic",
+      "split": "test"
+    },
+    {
+      "name": "sqlalchemy",
+      "version": "2.0.36",
+      "filename": "sqlalchemy-2.0.36.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/50/65/9cbc9c4c3287bed2499e05033e207473504dc4df999ce49385fb1f8b058a/sqlalchemy-2.0.36.tar.gz",
+      "sha256": "7f2767680b6d2398aea7082e45a774b2b0767b5c8d8ffb9c8b683088ea9b29c5",
+      "license": "MIT",
+      "root": "lib/sqlalchemy",
+      "split": "cart"
+    },
+    {
+      "name": "fastapi",
+      "version": "0.115.4",
+      "filename": "fastapi-0.115.4.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/a9/db/5781f19bd30745885e0737ff3fdd4e63e7bc691710f9da691128bb0dc73b/fastapi-0.115.4.tar.gz",
+      "sha256": "db653475586b091cb8b2fec2ac54a680ac6a158e07406e1abae31679e8826349",
+      "license": "MIT",
+      "root": "fastapi",
+      "split": "cart"
+    },
+    {
+      "name": "networkx",
+      "version": "3.4.2",
+      "filename": "networkx-3.4.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/fd/1d/06475e1cd5264c0b870ea2cc6fdb3e37177c1e565c43f56ff17a10e3937f/networkx-3.4.2.tar.gz",
+      "sha256": "307c3669428c5362aab27c8a1260aa8f47c4e91d3891f48be0141738d8d053e1",
+      "license": "BSD-3-Clause",
+      "root": "networkx",
+      "split": "test"
+    },
+    {
+      "name": "starlette",
+      "version": "0.41.2",
+      "filename": "starlette-0.41.2.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/3e/da/1fb4bdb72ae12b834becd7e1e7e47001d32f91ec0ce8d7bc1b618d9f0bd9/starlette-0.41.2.tar.gz",
+      "sha256": "9834fd799d1a87fd346deb76158668cfa0b0d56f85caefe8268e2d97c3468b62",
+      "license": "BSD-3-Clause",
+      "root": "starlette",
+      "split": "validation"
+    },
+    {
+      "name": "python-dotenv",
+      "version": "1.0.1",
+      "filename": "python-dotenv-1.0.1.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/bc/57/e84d88dfe0aec03b7a2d4327012c1627ab5f03652216c63d49846d7a6c58/python-dotenv-1.0.1.tar.gz",
+      "sha256": "e324ee90a023d808f1959c46bcbc04446a10ced277783dc6ee09987c37ec10ca",
+      "license": "BSD-3-Clause",
+      "root": "src/dotenv",
+      "split": "validation"
+    },
+    {
+      "name": "pluggy",
+      "version": "1.5.0",
+      "filename": "pluggy-1.5.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/96/2d/02d4312c973c6050a18b314a5ad0b3210edb65a906f868e31c111dede4a6/pluggy-1.5.0.tar.gz",
+      "sha256": "2cffa88e94fdc978c4c574f15f9e59b7f4201d439195c3715ca9e2486f1d0cf1",
+      "license": "MIT",
+      "root": "src/pluggy",
+      "split": "test"
+    },
+    {
+      "name": "beautifulsoup4",
+      "version": "4.12.3",
+      "filename": "beautifulsoup4-4.12.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/b3/ca/824b1195773ce6166d388573fc106ce56d4a805bd7427b624e063596ec58/beautifulsoup4-4.12.3.tar.gz",
+      "sha256": "74e3d1928edc070d21748185c46e3fb33490f22f52a3addee9aee0f4f7781051",
+      "license": "MIT",
+      "root": "bs4",
+      "split": "test"
+    },
+    {
+      "name": "more-itertools",
+      "version": "10.5.0",
+      "filename": "more-itertools-10.5.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/51/78/65922308c4248e0eb08ebcbe67c95d48615cc6f27854b6f2e57143e9178f/more-itertools-10.5.0.tar.gz",
+      "sha256": "5482bfef7849c25dc3c6dd53a6173ae4795da2a41a80faea6700d9f5846c5da6",
+      "license": "MIT",
+      "root": "more_itertools",
+      "split": "test"
+    }
+  ],
+  "wikibooks": {
+    "filename": "ptwikibooks.xml.bz2",
+    "url": "https://dumps.wikimedia.org/ptwikibooks/latest/ptwikibooks-latest-pages-articles.xml.bz2",
+    "sha256": "200fab3123d6b4ac2830081d0dd4960f3185aca6eb156b691628aca36faaa16f",
+    "license": "CC BY-SA 4.0",
+    "latest_revision": "2026-12-01T12:07:26Z"
+  }
+}

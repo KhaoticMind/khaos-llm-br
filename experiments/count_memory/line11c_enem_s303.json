@@ -1,0 +1,24 @@
+{
+  "checkpoint": "ms_count_D2_k2fixed_lr6e3_s303",
+  "device": "cuda",
+  "dtype": "float32",
+  "tf32": false,
+  "enem": {
+    "questions": 1431,
+    "acc_pmi_pct": {
+      "general": 23.48008385744235,
+      "specialized": 23.54996505939902,
+      "mix50": 22.501747030048914
+    },
+    "gold_nll": {
+      "general": 4.112390910929354,
+      "specialized": 4.367821935546057,
+      "mix50": 4.190028435341717
+    },
+    "mix_minus_specialized_pp_ci95": [
+      -1.048218,
+      -2.865129,
+      0.698812
+    ]
+  }
+}

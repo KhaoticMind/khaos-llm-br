@@ -1,0 +1,23 @@
+{
+  "checkpoint": "ms_count_D2_k2fixed_lr6e3_s101",
+  "device": "cpu",
+  "dtype": "float32",
+  "doc_heldout_200": {
+    "documents": 200,
+    "nll": {
+      "mix10": 3.172991,
+      "mix25": 3.175398,
+      "mix75": 3.218579,
+      "mix90": 3.245942
+    }
+  },
+  "SciELO_clean": {
+    "documents": 200,
+    "nll": {
+      "mix10": 3.035834,
+      "mix25": 3.017062,
+      "mix75": 3.002543,
+      "mix90": 3.009136
+    }
+  }
+}

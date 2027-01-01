@@ -1,0 +1,57 @@
+{
+  "checkpoint": "ms_count_D2_k2fixed_lr6e3_s101",
+  "device": "cpu",
+  "dtype": "float32",
+  "doc_heldout_200": {
+    "documents": 200,
+    "nll": {
+      "gigaverbo": 3.174307,
+      "scielo": 3.272634,
+      "backoff": 3.216728,
+      "mix50": 3.189931
+    },
+    "mix50_minus_control_mean_lo_hi": {
+      "gigaverbo": [
+        0.015624,
+        0.013713,
+        0.01766
+      ],
+      "scielo": [
+        -0.082703,
+        -0.087214,
+        -0.078397
+      ],
+      "backoff": [
+        -0.026797,
+        -0.028395,
+        -0.025248
+      ]
+    }
+  },
+  "SciELO_clean": {
+    "documents": 200,
+    "nll": {
+      "gigaverbo": 3.054212,
+      "scielo": 3.016969,
+      "backoff": 3.007138,
+      "mix50": 3.002464
+    },
+    "mix50_minus_control_mean_lo_hi": {
+      "gigaverbo": [
+        -0.051749,
+        -0.057037,
+        -0.046569
+      ],
+      "scielo": [
+        -0.014505,
+        -0.017694,
+        -0.011397
+      ],
+      "backoff": [
+        -0.004674,
+        -0.00681,
+        -0.002554
+      ]
+    }
+  }
+}

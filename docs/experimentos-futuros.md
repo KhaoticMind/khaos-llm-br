@@ -140,7 +140,28 @@ Para ir além dos `2,2B` tokens da v1 e alimentar contextos longos (`4k–32k`) 
 1. **CAPES — Catálogo de Teses e Dissertações (`dadosabertos.capes.gov.br`, 2021–2024):**
    - **Ganho imediato (sem scraper):** os CSVs oficiais já trazem os **resumos completos (`DS_RESUMO`)** em português acadêmico impecável e texto puro!
    - **Textos integrais (`4k–32k`):** coletar PDFs via **OAI-PMH / BDTD** (protocolo aberto padrão dos repositórios universitários brasileiros, mais limpo e respeitoso que scraping HTML), respeitando licenças e *rate-limit*, e converter `PDF → texto limpo` (`pymupdf` / `docling`, removendo cabeçalhos, paginação e referências quebradas).
-2. **Livros em Domínio Público (Projeto Gutenberg / Portal Domínio Público BR):**
-   - Textos literários longos e contínuos, ideais para a fase de extensão de contexto (`4k → 32k`).
+2. **Livros em domínio público:**
+   - O [Portal Domínio Público](http://www.dominiopublico.gov.br/) e a [Coleção Digital Machado de Assis](https://machado.mec.gov.br/obra-completa-lista) são pontos de partida para literatura brasileira histórica.
+   - No [Project Gutenberg](https://www.gutenberg.org/ebooks/offline_catalogs.html), filtrar o CSV por `Type = Text` e `Language = pt`. Conferir a variante do português e a data da obra ou tradução. O ano do GUTINDEX e o campo `Issued` indicam a entrada do eBook no catálogo. Verificar o domínio público no Brasil para a edição escolhida.
 3. **Legislação Federal Brasileira (LexML / Dados Abertos do Senado):**
    - Documentos longos, estruturados e em português jurídico formal (verificando sempre os termos abertos por fonte; evitar scraping sem licença clara).
+
+### 5.1 Documentos integrais em pt-BR
+
+Queremos complementar o `GigaVerbo v2 (edu_high)` com textos que preservem a sequência de ideias de uma obra inteira. A prioridade é prosa brasileira contemporânea, incluindo ficção, crônicas, ensaios e divulgação científica. As fontes abaixo são candidatas para uma coleta futura.
+
+| Fonte | Como encontrar textos para avaliar |
+| :--- | :--- |
+| [MEC Livros](https://meclivros.mec.gov.br/) | Usar o catálogo para identificar títulos e procurar edições abertas em outros acervos. A [política do acervo](https://meclivros.mec.gov.br/institucional/politica-do-acervo) inclui obras com direitos reservados. |
+| [Desleituras](https://desleituras.com.br/desleituras/issue/archive) | Procurar a seção de contos e crônicas em cada edição. [*Dormente*, de Susan Blum (2021)](https://desleituras.com.br/desleituras/article/view/32) oferece texto completo sob CC BY 4.0. |
+| [Directory of Open Access Books (DOAB)](https://doabooks.org/) | Combinar [filtros de idioma, ano, editora e licença](https://doabooks.org/en/researchers/faq). Começar por português, editoras brasileiras, publicações a partir de 2015 e CC BY 4.0. Priorizar ensaios e divulgação científica. |
+| [Conta pra Mim (MEC)](https://alfabetizacao.mec.gov.br/contapramim) | Usar a literatura infantil como complemento. A [coleção anunciada](https://abrelivros.org.br/site/mec-lanca-a-colecao-conta-pra-mim/) tem 40 títulos. A ficha de [*Curupira* (2020)](https://alfabetizacao.mec.gov.br/images/conta-pra-mim/livros/versao_digital/curupira_versao_digital.pdf#page=2) indica CC BY 4.0. Conferir a disponibilidade e a licença de cada livro. |
+
+**Busca de versões abertas dos títulos do MEC.** Trabalhar com a lista pública de títulos, autores, tradutores, editoras, anos e ISBNs disponíveis. Buscar pelo ISBN e por título + autoria nos sites das editoras, dos autores e em repositórios institucionais. Uma edição aberta pode ter outra tradução ou revisão. Registrar a ficha do MEC como referência de descoberta e a fonte da edição efetivamente obtida como origem do texto.
+
+**Curadoria por edição.** Conferir a licença na ficha e no próprio arquivo, inclusive para traduções e material editorial. Aplicar a [política de licenças do projeto](32-curadoria-dados-e-licencas.md) e deixar pendentes os casos com informações divergentes. Registrar autoria, edição, URLs, licença, data de coleta, SHA-256, filtros e contagens de documentos e tokens. Verificar se o texto está completo e preservar a ordem dos capítulos, parágrafos e diálogos.
+
+**Pré-treino e SFT.** Separar obras inteiras para avaliação antes de dividir os textos em janelas ou gerar exemplos. Agrupar edições da mesma obra e verificar sobreposição com o GigaVerbo, os demais dados de treino e os benchmarks.
+
+- **Etapa final do pré-treino.** Testar uma proporção maior de documentos integrais nos últimos 10% dos tokens. Comparar com a mistura original a partir do mesmo checkpoint e com o mesmo orçamento de tokens. Medir a perda em obras reservadas e na validação geral em pt-BR.
+- **SFT opcional.** Usar trechos das obras de treino para gerar perguntas de compreensão, resumos e exercícios de reescrita. Vincular cada exemplo à obra e ao trecho de origem, preservar a atribuição e verificar se a resposta se sustenta no texto.

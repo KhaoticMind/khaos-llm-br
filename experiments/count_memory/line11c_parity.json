@@ -1,0 +1,43 @@
+{
+  "seed": 101,
+  "gpu": "NVIDIA GeForce RTX 5060 Ti",
+  "dtype": "float32",
+  "tf32": false,
+  "python_windows": 16,
+  "enem_questions": 40,
+  "seconds": {
+    "cuda": {
+      "python": 0.5905326849897392,
+      "enem": 2.985360116988886
+    },
+    "cpu": {
+      "python": 17.52306378702633,
+      "enem": 45.991089806950185
+    }
+  },
+  "prediction_changes": {
+    "general": 0,
+    "specialized": 0,
+    "mix50": 0
+  },
+  "python": {
+    "mean_nll_delta_cuda_minus_cpu": {
+      "general": 4.37659082308528e-06,
+      "specialized": 4.817312401428353e-06,
+      "mix50": 4.576245828502579e-06
+    },
+    "max_abs_nll_delta": 5.245208740234375e-05,
+    "mix_minus_specialized_delta": -2.421438694000244e-07,
+    "speedup": 29.673317383492165
+  },
+  "enem": {
+    "mean_nll_delta_cuda_minus_cpu": {
+      "general": 1.9997358322143553e-06,
+      "specialized": 1.767277717590332e-06,
+      "mix50": 1.975893974304199e-06
+    },
+    "max_abs_nll_delta": 5.0067901611328125e-06,
+    "mix_minus_specialized_delta": 2.086162567138672e-07,
+    "speedup": 15.405541711777817
+  }
+}

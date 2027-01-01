@@ -1,0 +1,76 @@
+{
+  "checkpoint": "ms_count_D2_k2fixed_lr6e3_s303",
+  "device": "cpu",
+  "dtype": "float32",
+  "tf32": false,
+  "doc_heldout_200": {
+    "windows": 200,
+    "nll": {
+      "general": 3.2078757286071777,
+      "specialized": 3.275974750518799,
+      "mix50": 3.208770990371704
+    },
+    "mix_minus_specialized_ci95": [
+      -0.067204,
+      -0.071213,
+      -0.063428
+    ],
+    "lookup": {
+      "order_general": [
+        2,
+        32285,
+        96448,
+        55921,
+        20144
+      ],
+      "order_specialized": [
+        302,
+        43299,
+        99637,
+        46631,
+        14931
+      ],
+      "target_hit": [
+        76448,
+        18887,
+        8281,
+        101184
+      ]
+    }
+  },
+  "SciELO_clean": {
+    "windows": 200,
+    "nll": {
+      "general": 3.091933012008667,
+      "specialized": 3.0215697288513184,
+      "mix50": 3.017582654953003
+    },
+    "mix_minus_specialized_ci95": [
+      -0.003987,
+      -0.006811,
+      -0.00122
+    ],
+    "lookup": {
+      "order_general": [
+        0,
+        33315,
+        100397,
+        53288,
+        17800
+      ],
+      "order_specialized": [
+        2,
+        24492,
+        83286,
+        58550,
+        38470
+      ],
+      "target_hit": [
+        63288,
+        7309,
+        22743,
+        111460
+      ]
+    }
+  }
+}

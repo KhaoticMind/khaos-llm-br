@@ -1,12 +1,14 @@
 # khaos-llm-br *(antigo `llama-khaos-0.1-br`)*
 
-Laboratório aberto e didático de **pesquisa e treinamento de LLMs nativos em português do Brasil (pt-BR)** — da construção do zero (`v1.0.0`: `llama-khaos-0.1-br`, `~100M` params compatível com **Llama / GGUF / `llama.cpp`**) até curadoria de dados abertos (`curation/`), otimização (`Muon + FP8`) e arquiteturas recorrentes adaptativas (`experiments/routed_loop/`).
+Laboratório aberto e didático de **pesquisa e treinamento de LLMs nativos em português do Brasil (pt-BR)** — da construção do zero (`v1.0.0`: `llama-khaos-0.1-br`, `~100M` params compatível com **Llama / GGUF / `llama.cpp`**) até curadoria de dados abertos (`curation/`), otimização (`Muon + FP8`), arquiteturas recorrentes (`experiments/routed_loop/`), memória condicional externa por n-gramas (`experiments/count_memory/`) e avaliação padronizada em 4 degraus ([`docs/eval-suite.md`](docs/eval-suite.md)).
 
 > Projeto aberto para estudo e reprodutibilidade: pré-treinamento (base) + SFT (instruções/chat), utilizando apenas dados 100% abertos.
 >
 > **Pesos e GGUF `v1.0.0` no Hugging Face Hub:**
 > - **Chat / SFT (pronto para conversar):** [`KhaoticMind/llama-khaos-0.1-br`](https://huggingface.co/KhaoticMind/llama-khaos-0.1-br)
 > - **Modelo Base (pré-treino puro, `2B` tokens):** [`KhaoticMind/llama-khaos-0.1-br-base`](https://huggingface.co/KhaoticMind/llama-khaos-0.1-br-base)
+>
+> **Próxima geração (`Khaos-v2`):** especificação viva e arquitetura modular (`khaos_core` + `khaos_v2`, mantendo o `v1` 100% congelado) em [**`README_v2.md`**](README_v2.md).
 
 ## Filosofia do Repositório
 
@@ -22,9 +24,11 @@ Aprender **em camadas (top-down)**:
 llama-khaos-0.1-br/
 ├── configs/                # Configurações explícitas (modelo, pré-treino, SFT)
 ├── docs/                   # Documentação didática de cada etapa
-│   └── 00-visao-geral.md   # Mapa completo do pipeline em camadas
+│   ├── 00-visao-geral.md   # Mapa completo do pipeline em camadas
+│   └── eval-suite.md       # Suíte universal de benchmarks (4 degraus, hf/lab/openai)
 ├── scripts/                # Pontos de entrada curtos (verificação, treino, geração)
-│   └── check_env.py        # Smoke test do ambiente Python + PyTorch + CUDA
+│   ├── check_env.py        # Smoke test do ambiente Python + PyTorch + CUDA
+│   └── eval_suite.py       # CLI universal de avaliação para qualquer modelo/servidor OpenAI
 ├── src/
 │   └── llama_khaos/
 │       ├── data/           # Download, limpeza e shards binários
@@ -82,6 +86,7 @@ Hardware de referência usado no desenvolvimento:
 - [x] **Parte VIII — Marco A (Modelo Base completo):** Pré-treinamento de **`~2,0B` tokens** concluído em **`12h 41m`** na RTX 5060 Ti (`val_loss = 2,8681`, `val_ppl = 17,6`, `0,976 BPB`) + GGUF Base (`f16` / `Q8_0`, **`1.387 tok/s`** em CUDA no `llama.cpp`) — [`docs/29`](docs/29-pretreino-resultados.md)
 - [x] **Parte VIII — Marco B (SFT completo):** `100.000` conversas balanceadas em pt-BR (`70% general`, `20% summarization`, `10% rewriting`) × `2` épocas em **`45m 34s`** (`val_loss = 1,7737`) + GGUF Chat/SFT (`Q8_0`, `102,08 MiB`, **`357 tok/s`** em CPU no `llama-cli`) — [`docs/31`](docs/31-sft-resultados-e-comparacao.md)
 - [x] **Parte IX (Benchmark em pt-BR — Base vs. SFT):** ENEM Challenge `0-shot` (`1.431` questões) auditado com 4 métricas — **Base `acc_pmi = 23,83%`** vs. **SFT `acc_pmi = 23,48%`** (zero *catastrophic forgetting*!) e `acc_letter` subindo `17,68% → 19,43%` — [`docs/30`](docs/30-benchmark-enem.md)
+- [x] **Suíte Universal de Avaliação (4 Degraus, `hf | lab | openai`):** CLI unificado em [`scripts/eval_suite.py`](scripts/eval_suite.py) + protocolo em [`src/khaos_core/eval/`](src/khaos_core/eval/__init__.py) rodando `CALAME-PT`, `BPB-SciELO`, `BPB-Python`, `HellaSwag-PT`, `ARC-PT`, `ASSIN2`, `ENEM`, `BLUEX`, `MBPP pass@1` (sandbox isolado) e `30` testes determinísticos de JSON/RAG/restrições — referência completa de 5 modelos em [`docs/eval-suite.md`](docs/eval-suite.md)
 
 ## Referências na Literatura (Comparação Alvo & Bibliografia)
 
