@@ -65,6 +65,7 @@ PRESETS: dict[str, tuple[tuple[str, ...], int | None]] = {
 DEFAULT_REFERENCES: tuple[str, ...] = (
     "outputs/eval/benchmarks/khaos_v1_base_100m.json",
     "outputs/eval/benchmarks/count_dense_16L_31m_s101.json",
+    "outputs/eval/pilot_60m/step_022500_on_full.json",
 )
 
 
@@ -95,7 +96,13 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--device", type=str, default="cpu")
     ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--batch-size", type=int, default=8)
-    ap.add_argument("--chat-format", action="store_true")
+    ap.add_argument("--chat-format", "--chat", dest="chat_format", action="store_true")
+    ap.add_argument(
+        "--label",
+        type=str,
+        default=None,
+        help="Rótulo opcional do modelo/arquivo (ex.: pilot60m_sft_gv).",
+    )
     ap.add_argument("--no-resume", action="store_true")
     ap.add_argument(
         "--compare-only",
@@ -107,12 +114,18 @@ def parse_args() -> argparse.Namespace:
 
 def _print_evolution_table(out_dir: Path) -> None:
     paths: list[Path] = []
+    seen: set[Path] = set()
     for rel in DEFAULT_REFERENCES:
-        p = ROOT / rel
-        if p.exists():
+        p = (ROOT / rel).resolve()
+        if p.exists() and p not in seen:
             paths.append(p)
+            seen.add(p)
     if out_dir.exists():
-        paths.extend(sorted(out_dir.glob("*.json")))
+        for p in sorted(out_dir.glob("*.json")):
+            rp = p.resolve()
+            if rp not in seen:
+                paths.append(rp)
+                seen.add(rp)
     if not paths:
         print("Nenhum relatório encontrado para comparar.")
         return
@@ -142,13 +155,19 @@ def main() -> None:
     )
     step = backend.ckpt_step
     toks_m = backend.ckpt_tokens_seen / 1e6
-    tag = f"step_{step:06d}_{args.count_mode}_{args.preset}"
-    backend.model_id = f"pilot60m_s{step}_{int(round(toks_m))}M_{args.count_mode}"
+    chat_sfx = "_chat" if args.chat_format else ""
+    if args.label:
+        tag = f"{args.label}_{args.count_mode}_{args.preset}{chat_sfx}"
+        backend.model_id = f"{args.label}_{args.count_mode}{chat_sfx}"
+    else:
+        tag = f"step_{step:06d}_{args.count_mode}_{args.preset}{chat_sfx}"
+        backend.model_id = f"pilot60m_s{step}_{int(round(toks_m))}M_{args.count_mode}{chat_sfx}"
     out_path = args.out_dir / f"{tag}.json"
 
     print(
         f"=== Khaos-v2 Eval | ckpt={args.checkpoint.name} | step={step} ({toks_m:.1f}M tok) | "
-        f"preset={args.preset} (max_items={max_items}) | device={args.device} ===",
+        f"preset={args.preset} (max_items={max_items}) | chat={args.chat_format} | "
+        f"device={args.device} ===",
         flush=True,
     )
     run_suite(

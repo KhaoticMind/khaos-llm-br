@@ -784,9 +784,11 @@ class KhaosV2Backend(ModelBackend):
     def generate(self, prompt: str, config: GenerateConfig) -> str:
         text_in = prompt
         if config.use_chat_format:
-            text_in = (
-                "<|system|>\nVocê é um assistente útil e objetivo.<|end|>\n"
-                f"<|user|>\n{prompt}<|end|>\n<|assistant|>\n"
+            from khaos_core.sft.chat_format import format_chat_prompt
+
+            text_in = format_chat_prompt(
+                [{"role": "user", "content": prompt}],
+                add_generation_prompt=True,
             )
         ids = self._encode(text_in)
         max_ctx = max(16, self.max_seq_len - config.max_new_tokens)
@@ -859,8 +861,15 @@ class KhaosV2Backend(ModelBackend):
                 )
             cache.advance(1)
 
-        out = self.tok.decode(generated, skip_special_tokens=True)
-        return _truncate_stops(out, config.stop)
+        out = self.tok.decode(generated, skip_special_tokens=False)
+        if config.use_chat_format:
+            from khaos_core.sft.chat_format import split_think_and_answer
+
+            _, out = split_think_and_answer(out)
+        # Remove eventuais tokens especiais remanescentes na saída final
+        for sp in ("<|end|>", "<|end_of_text|>", "<|begin_of_text|>", "<|pad|>"):
+            out = out.replace(sp, "")
+        return _truncate_stops(out.strip(), config.stop)
 
     def metadata(self) -> dict[str, object]:
         return {

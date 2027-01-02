@@ -46,6 +46,11 @@ Este diretório guarda a documentação técnica e didática da geração **Khao
 | 11c | [`11c-script-pretrain-v2.md`](11c-script-pretrain-v2.md) | `scripts/v2/pretrain.py` | ✅ Concluído (`pilot_60m` 1,5B) |
 | 11d | [`11d-script-generate-v2.md`](11d-script-generate-v2.md) | `scripts/v2/generate.py` | ✅ Concluído |
 | 11e | [`11e-script-eval-pilot.md`](11e-script-eval-pilot.md) | `scripts/v2/eval_pilot.py` *(+ `KhaosV2Backend` em `eval_suite.py`)* | ✅ Concluído |
-| **12** | `12-sft-e-grpo-v2.md` *(+ subcaps)* | SFT multi-turno + `<\|think\|>` (`Qwen4`) → GRPO offline (`Muse 1.5`) + servidor OpenAI | ⏳ Planejado |
+| **12** | [`12-sft-e-grpo-v2.md`](12-sft-e-grpo-v2.md) | *Visão geral do pós-treino (SFT multi-turno + `<\|think\|>` + GRPO offline)* | 🔄 Em andamento |
+| 12a | [`12a-chat-format-v2.md`](12a-chat-format-v2.md) | `src/khaos_core/sft/chat_format.py` | ✅ Concluído |
+| 12b | [`12b-sft-dataset-v2.md`](12b-sft-dataset-v2.md) | `src/khaos_core/sft/dataset.py` | ✅ Concluído |
+| 12c | [`12c-sft-trainer-v2.md`](12c-sft-trainer-v2.md) | `src/khaos_v2/train/sft_trainer.py` | ✅ Concluído |
+| 12d | [`12d-script-sft-v2.md`](12d-script-sft-v2.md) | `scripts/v2/sft.py` | ✅ Concluído (`pilot_60m_gv`) |
+| 12e | [`12e-sintetico-verificado.md`](12e-sintetico-verificado.md) | `scripts/v2/generate_sft_synth.py` | ✅ Concluído |
 
 *(Nota: os `__init__.py` de re-exportação e os `6` módulos da suíte universal de avaliação em `src/khaos_core/eval/{protocol,backends,tasks_pt,tasks_code,tasks_format,runner}.py` — documentados em conjunto em [`../eval-suite.md`](../eval-suite.md) porque servem tanto à `v1` quanto à `v2` — ficam fora da numeração individual `1..N` de `docs/v2/`. Ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*

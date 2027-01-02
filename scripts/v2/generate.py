@@ -38,6 +38,11 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from khaos_core.memory import CountTable, pack_to_device  # noqa: E402
+from khaos_core.sft.chat_format import (  # noqa: E402
+    DEFAULT_SYSTEM_PROMPT,
+    format_chat_prompt,
+    split_think_and_answer,
+)
 from khaos_v2.model import KhaosV2Config, KhaosV2ForCausalLM  # noqa: E402
 
 DEFAULT_PROMPTS: list[tuple[str, str]] = [
@@ -85,7 +90,13 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Abre um loop interativo no terminal para testar frases livremente.",
     )
-    ap.add_argument("--max-new-tokens", type=int, default=80)
+    ap.add_argument(
+        "--chat",
+        action="store_true",
+        help="Formata prompts com o template de chat multi-turno da Khaos-v2 e para no <|end|>.",
+    )
+    ap.add_argument("--system", type=str, default=DEFAULT_SYSTEM_PROMPT)
+    ap.add_argument("--max-new-tokens", type=int, default=120)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--top-k", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
@@ -110,6 +121,8 @@ def generate_one(
     temperature: float,
     top_k: int,
     seed: int,
+    stop_on_end: bool = False,
+    return_only_new: bool = False,
 ) -> tuple[str, int, float]:
     """Executa prefill + decode 1-token com `StaticKVCache` e retorna `(texto, n_tok, ms/tok)`."""
     use_cuda = device.startswith("cuda") and torch.cuda.is_available()
@@ -118,11 +131,12 @@ def generate_one(
 
     ids = tokenizer.encode(prompt, add_special_tokens=False).ids
     if not ids:
-        return prompt, 0, 0.0
+        return ("" if return_only_new else prompt), 0, 0.0
 
     max_ctx = model.config.max_position_embeddings
     ids = ids[-(max_ctx - max_new_tokens) :]
     eos_id = tokenizer.token_to_id("<|end_of_text|>")
+    end_id = tokenizer.token_to_id("<|end|>") if stop_on_end else None
 
     cache = model.create_kv_cache(
         batch_size=1,
@@ -133,6 +147,7 @@ def generate_one(
 
     t0 = time.perf_counter()
     ctx_list = list(ids)
+    new_ids: list[int] = []
     x_pre = torch.tensor([ctx_list], dtype=torch.long, device=device)
     pre_pack = None
     if table is not None:
@@ -157,10 +172,13 @@ def generate_one(
             probs = torch.softmax(next_logits, dim=-1)
             nxt = int(torch.multinomial(probs, num_samples=1, generator=gen_rng).item())
 
-        ctx_list.append(nxt)
         generated += 1
-        if eos_id is not None and nxt == eos_id:
+        if (eos_id is not None and nxt == eos_id) or (end_id is not None and nxt == end_id):
+            if not return_only_new:
+                ctx_list.append(nxt)
             break
+        ctx_list.append(nxt)
+        new_ids.append(nxt)
         if cache.seq_len >= cache.max_seq_len:
             break
 
@@ -177,7 +195,8 @@ def generate_one(
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     ms_per_tok = elapsed_ms / max(1, generated)
-    return tokenizer.decode(ctx_list, skip_special_tokens=False), generated, ms_per_tok
+    decoded_ids = new_ids if return_only_new else ctx_list
+    return tokenizer.decode(decoded_ids, skip_special_tokens=False), generated, ms_per_tok
 
 
 def _run_prompt(
@@ -188,25 +207,46 @@ def _run_prompt(
     tokenizer: Tokenizer,
     table: CountTable | None,
     args: argparse.Namespace,
-) -> None:
+) -> str:
     modes = ("on", "off") if args.count_mode == "both" else (args.count_mode,)
+    formatted = (
+        format_chat_prompt(
+            [{"role": "user", "content": prompt}],
+            default_system_prompt=args.system,
+            add_generation_prompt=True,
+        )
+        if args.chat
+        else prompt
+    )
+    last_answer = ""
     print(f"\n=== [{label}] ===")
     for mode in modes:
         active_tbl = table if mode == "on" else None
         text, n_tok, ms_tok = generate_one(
             model,
             tokenizer,
-            prompt,
+            formatted,
             device=args.device,
             table=active_tbl,
             max_new_tokens=args.max_new_tokens,
             temperature=args.temperature,
             top_k=args.top_k,
             seed=args.seed,
+            stop_on_end=args.chat,
+            return_only_new=args.chat,
         )
         tag = f"COUNT={mode.upper()} | {n_tok} tok | {ms_tok:.1f} ms/tok"
         print(f"--- {tag} ---")
-        print(text)
+        if args.chat:
+            think, ans = split_think_and_answer(text)
+            if think:
+                print(f"[think] {think}")
+            print(ans)
+            last_answer = ans
+        else:
+            print(text)
+            last_answer = text
+    return last_answer
 
 
 def main() -> None:
@@ -230,12 +270,52 @@ def main() -> None:
     val_loss = ckpt.get("best_val_loss", float("nan"))
     print(
         f"Checkpoint: {args.checkpoint} | step={step} | {toks_m:.1f}M tok | "
-        f"best_val={val_loss:.4f} | device={args.device} | "
+        f"best_val={val_loss:.4f} | device={args.device} | chat={args.chat} | "
         f"count={'OK' if table is not None else 'OFF'}",
         flush=True,
     )
 
     if args.interactive:
+        if args.chat:
+            print("Modo chat multi-turno ('/reset' limpa histórico; Ctrl+D ou vazio sai).")
+            history: list[dict[str, str]] = []
+            while True:
+                try:
+                    raw = input("\nvocê> ")
+                except EOFError:
+                    break
+                if not raw.strip():
+                    break
+                if raw.strip() == "/reset":
+                    history.clear()
+                    print("[histórico limpo]")
+                    continue
+                history.append({"role": "user", "content": raw.replace("\\n", "\n")})
+                prompt_str = format_chat_prompt(
+                    history, default_system_prompt=args.system, add_generation_prompt=True
+                )
+                active_tbl = table if args.count_mode != "off" else None
+                text, n_tok, ms_tok = generate_one(
+                    model,
+                    tokenizer,
+                    prompt_str,
+                    device=args.device,
+                    table=active_tbl,
+                    max_new_tokens=args.max_new_tokens,
+                    temperature=args.temperature,
+                    top_k=args.top_k,
+                    seed=args.seed,
+                    stop_on_end=True,
+                    return_only_new=True,
+                )
+                think, ans = split_think_and_answer(text)
+                print(f"khaos ({n_tok} tok | {ms_tok:.1f} ms/tok)>")
+                if think:
+                    print(f"  [think] {think}")
+                print(f"  {ans}")
+                history.append({"role": "assistant", "content": ans, "thinking": think or ""})
+            return
+
         print("Modo interativo (Ctrl+D ou linha vazia para sair; use '\\n' para quebra de linha).")
         while True:
             try:
