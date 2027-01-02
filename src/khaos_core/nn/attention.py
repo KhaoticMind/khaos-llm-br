@@ -16,7 +16,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from khaos_core.nn.kv_cache import StaticKVCache
-from llama_khaos.model.attention import repeat_kv
 from llama_khaos.model.rmsnorm import RMSNorm
 from llama_khaos.model.rope import apply_rope
 
@@ -89,22 +88,25 @@ class CausalSelfAttention(nn.Module):
             k, v = kv_cache.update(layer_idx, k, v, start_pos)
 
         k_len = k.size(2)
-        k_exp = repeat_kv(k, self.num_kv_groups)
-        v_exp = repeat_kv(v, self.num_kv_groups)
+        use_gqa = self.num_kv_groups > 1
 
-        # 3 caminhos exatos para SDPA (zero máscara no treino e no decode 1-token!):
+        # 3 caminhos exatos para SDPA com GQA nativo (sem `repeat_kv`, zero cópia de K/V):
         if kv_cache is None or (start_pos == 0 and q_len == k_len):
-            attn_out = F.scaled_dot_product_attention(q, k_exp, v_exp, is_causal=True)
+            attn_out = F.scaled_dot_product_attention(
+                q, k, v, is_causal=True, enable_gqa=use_gqa
+            )
         elif q_len == 1:
             # Query única na última posição (`start_pos = k_len - 1`) enxerga todo o cache passado
-            attn_out = F.scaled_dot_product_attention(q, k_exp, v_exp, is_causal=False)
+            attn_out = F.scaled_dot_product_attention(
+                q, k, v, is_causal=False, enable_gqa=use_gqa
+            )
         else:
             # Chunked prefill (`q_len > 1`, `start_pos > 0`): query i vê chaves <= start_pos+i
             q_pos = torch.arange(start_pos, start_pos + q_len, device=x.device).unsqueeze(1)
             k_pos = torch.arange(0, k_len, device=x.device).unsqueeze(0)
             causal_mask = k_pos <= q_pos  # [q_len, k_len] bool
             attn_out = F.scaled_dot_product_attention(
-                q, k_exp, v_exp, attn_mask=causal_mask, is_causal=False
+                q, k, v, attn_mask=causal_mask, is_causal=False, enable_gqa=use_gqa
             )
 
         attn_out = attn_out.transpose(1, 2).contiguous().view(batch, q_len, self.hidden_size)

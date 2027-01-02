@@ -233,3 +233,38 @@ def test_pilot_60m_cuda_fp8_muon_count_real_step() -> None:
     assert not torch.equal(model.embed_tokens.weight.detach(), emb_before)
     assert not torch.equal(model.layers[0].self_attn.q_proj.weight.detach(), q_before)
     assert not torch.equal(model.count_fusion.val_proj.weight.detach(), cf_before)
+
+
+def test_return_logits_false_matches_full_forward_gradients() -> None:
+    """Garante paridade exata de loss e gradientes entre `return_logits=False` e `True`."""
+    torch.manual_seed(7)
+    cfg = KhaosV2Config(
+        vocab_size=64,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        max_position_embeddings=32,
+        use_qk_norm=True,
+        count_injection="none",
+    )
+    m_full = KhaosV2ForCausalLM(cfg)
+    m_fast = KhaosV2ForCausalLM(cfg)
+    m_fast.load_state_dict(m_full.state_dict(), strict=True)
+
+    x = torch.randint(0, 64, (2, 16))
+    y = torch.randint(0, 64, (2, 16))
+
+    logits, loss_full = m_full(x, labels=y, return_logits=True)
+    assert logits is not None and loss_full is not None
+    loss_full.backward()
+
+    no_logits, loss_fast = m_fast(x, labels=y, return_logits=False)
+    assert no_logits is None and loss_fast is not None
+    loss_fast.backward()
+
+    assert torch.allclose(loss_full, loss_fast, atol=1e-6)
+    for (_, p1), (_, p2) in zip(m_full.named_parameters(), m_fast.named_parameters(), strict=True):
+        assert p1.grad is not None and p2.grad is not None
+        assert torch.allclose(p1.grad, p2.grad, atol=1e-6)

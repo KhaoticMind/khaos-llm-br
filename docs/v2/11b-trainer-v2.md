@@ -36,3 +36,25 @@ Cada execução cria em `output_dir/`:
 `save_v2_checkpoint()` desempacota `getattr(model, "_orig_mod", model)` e grava os pesos mestres puros em CPU. Assim:
 - ao retomar um pré-treino com `--resume`, os pesos e estados do `Muon`/`AdamW` carregam diretamente no modelo `FP8`;
 - ao carregar `best.pt` na suíte de avaliação (`scripts/eval_suite.py`) ou no servidor de inferência em `bf16`/`fp32`, o mesmo arquivo carrega com `strict=True` **sem depender de `torchao`**.
+
+---
+
+## 5. Benchmark Empírico de Otimizações no `khaos_v2_150m` (`ctx=2048`, RTX 5060 Ti `16 GB`)
+
+Antes do pré-treino completo de `150M`, testamos isoladamente em subprocessos limpos (`FP8 tensorwise + Muon + torch.compile + COUNT`, `65.536` tok/step) 4 hipóteses de aceleração/VRAM:
+
+| Cenário | Batch | Throughput | vs. Baseline | Pico VRAM | vs. Baseline | Decisão |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`B0` Baseline** (`repeat_kv`, `if != -100`, `.item()`/microbatch, retorna `logits`) | `8×4` | `36,22k tok/s` | `—` | `11.427 MiB` | `—` | Referência |
+| **`E1` (`P2`)** (`return_logits=False`, sem `if != -100`, acumula loss na GPU) | `8×4` | `36,24k tok/s` | `+0,0%` | `10.249 MiB` | **`-1.178 MiB`** | ✅ Adotado |
+| **`E2` (`P2 + P3`)** (`E1` + `enable_gqa=True` nativo no SDPA/FlashAttention) | `8×4` | **`36,58k tok/s`** | **`+1,0%`** | **`9.607 MiB`** | **`-1.820 MiB` (`-1,78 GiB`)** | 🏆 **Adotado** |
+| `E3a` (`P1` Chunked Fused-Grad CE `4k`, `@compiler.disable`) | `8×4` | `30,92k tok/s` | `-14,6%` | `10.462 MiB` | `-965 MiB` | ❌ Rejeitado |
+| `E3b` (`P1` Chunked Fused-Grad CE `2k`, `@compiler.disable`) | `8×4` | `30,65k tok/s` | `-15,4%` | `9.567 MiB` | `-1.860 MiB` | ❌ Rejeitado |
+| `E3c` (`P1` Chunked Recompute-in-Backward CE `4k`) | `8×4` | `24,86k tok/s` | `-31,4%` | `10.190 MiB` | `-1.237 MiB` | ❌ Rejeitado |
+| `E4a/b/c` (`P4` `micro_batch=16 × grad_accum=2` com Chunked CE) | `16×2` | OOM | — | `> 16 GiB` | — | ❌ Rejeitado |
+
+**Conclusões medidas:**
+- **`E2` (`return_logits=False` + acumulação de loss na GPU + `enable_gqa=True`):** permite que o TorchInductor funda `lm_head + cross_entropy` sem *graph break* e use o kernel nativo FlashAttention GQA (PyTorch `2.16+cu132`), **economizando `1,78 GiB` de VRAM (`11,16 → 9,38 GiB`)** e ganhando `+1,0%` de throughput com paridade exata de gradientes (`atol = 1e-6`).
+- **Por que Chunked CE em PyTorch eager perdeu `-14,6%`:** retirar `lm_head + CE` do grafo do TorchInductor perde a fusão compilada e paga o custo de `softmax` + `scatter_add_` em `fp32` no eager.
+- **Por que `16×2` deu OOM mesmo com Chunked CE:** em `20` camadas × `ctx=2048`, dobrar o microbatch dobra as ativações de todo o corpo Transformer (ultrapassando os `16 GiB` independentemente dos `logits`).
+

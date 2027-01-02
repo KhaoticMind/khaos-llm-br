@@ -532,7 +532,7 @@ def pretrain_v2(
             for opt in optimizers:
                 opt.zero_grad(set_to_none=True)
 
-            loss_accum = 0.0
+            loss_accum_t = torch.zeros((), device=eff_device, dtype=torch.float32)
             for _ in range(train_cfg.grad_accum_steps):
                 tw0 = time.perf_counter()
                 x, y, cpack = batcher.next_batch(eff_device)
@@ -540,11 +540,15 @@ def pretrain_v2(
                 queue_calls += 1
 
                 with autocast_ctx:
-                    _, loss = compiled_model(x, labels=y, count_pack=cpack)
+                    _, loss = compiled_model(
+                        x, labels=y, count_pack=cpack, return_logits=False
+                    )
                     assert loss is not None
                     scaled_loss = loss / train_cfg.grad_accum_steps
                 scaled_loss.backward()
-                loss_accum += float(loss.detach().item()) / train_cfg.grad_accum_steps
+                loss_accum_t.add_(loss.detach())
+
+            loss_accum = float((loss_accum_t / train_cfg.grad_accum_steps).item())
 
             grad_norm = float(
                 torch.nn.utils.clip_grad_norm_(model.parameters(), train_cfg.grad_clip).item()
@@ -740,8 +744,13 @@ def pretrain_v2(
                 print(f"  [sample pt] {s_pt!r}", flush=True)
                 print(f"  [sample py] {s_py!r}", flush=True)
 
-            # Checkpoint periódico e final
-            if step % train_cfg.save_interval == 0 or step == end_step:
+            # Checkpoint periódico e final:
+            # - `latest.pt` atualiza a cada `min(1000, save_interval)` steps (~30 min no 150M)
+            #   sobrescrevendo atomicamente o mesmo arquivo (sem crescer uso de disco);
+            # - `step_XXXXXX.pt` guarda snapshots permanentes a cada `save_interval` steps.
+            latest_interval = min(1000, train_cfg.save_interval)
+            is_latest_save = (step % latest_interval == 0) or (step == end_step)
+            if is_latest_save:
                 save_v2_checkpoint(
                     train_cfg.output_dir / "latest.pt",
                     model=model,
@@ -753,22 +762,23 @@ def pretrain_v2(
                     train_cfg=train_cfg,
                     train_fingerprint=train_fp,
                 )
-                if step % train_cfg.save_interval == 0:
-                    save_v2_checkpoint(
-                        train_cfg.output_dir / f"step_{step:06d}.pt",
-                        model=model,
-                        optimizers=optimizers,
-                        step=step,
-                        tokens_seen=tokens_seen,
-                        best_val_loss=best_val_loss,
-                        model_cfg=model_cfg,
-                        train_cfg=train_cfg,
-                        train_fingerprint=train_fp,
-                    )
+            if step % train_cfg.save_interval == 0:
+                save_v2_checkpoint(
+                    train_cfg.output_dir / f"step_{step:06d}.pt",
+                    model=model,
+                    optimizers=optimizers,
+                    step=step,
+                    tokens_seen=tokens_seen,
+                    best_val_loss=best_val_loss,
+                    model_cfg=model_cfg,
+                    train_cfg=train_cfg,
+                    train_fingerprint=train_fp,
+                )
 
             # Não conta tempo de eval/sample/checkpoint dentro do throughput de treino
             if (
                 is_eval
+                or is_latest_save
                 or (step % train_cfg.sample_interval == 0)
                 or (step % train_cfg.save_interval == 0)
             ):

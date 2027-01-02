@@ -121,7 +121,8 @@ class KhaosV2ForCausalLM(nn.Module):
         count_pack: CountPackTorch | None = None,
         kv_cache: StaticKVCache | None = None,
         start_pos: int = 0,
-    ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        return_logits: bool = True,
+    ) -> tuple[torch.Tensor | None, torch.Tensor | None]:
         """Forward completo (treino) ou incremental (`kv_cache` + `start_pos`).
 
         Entradas:
@@ -172,6 +173,15 @@ class KhaosV2ForCausalLM(nn.Module):
         loss = None
         if labels is not None:
             flat_labels = labels.reshape(-1)
+            if not return_logits:
+                # Caminho direto do pré-treino: evita graph break no `torch.compile`, evita
+                # sync CPU↔GPU de `.any()` e libera os `logits` imediatamente ao retornar `None`.
+                loss = F.cross_entropy(
+                    logits.reshape(-1, logits.size(-1)),
+                    flat_labels,
+                    ignore_index=-100,
+                )
+                return None, loss
             if (flat_labels != -100).any():
                 loss = F.cross_entropy(
                     logits.reshape(-1, logits.size(-1)),
