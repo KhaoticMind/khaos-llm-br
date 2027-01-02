@@ -47,7 +47,12 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from khaos_core.eval.backends import HFBackend, LabCheckpointBackend, OpenAIBackend  # noqa: E402
+from khaos_core.eval.backends import (  # noqa: E402
+    HFBackend,
+    KhaosV2Backend,
+    LabCheckpointBackend,
+    OpenAIBackend,
+)
 from khaos_core.eval.protocol import ModelBackend  # noqa: E402
 from khaos_core.eval.runner import (  # noqa: E402
     ALL_TASKS,
@@ -123,6 +128,18 @@ def _build_backend(args: argparse.Namespace) -> ModelBackend:
             device=args.device,
             batch_size=args.batch_size,
         )
+    if args.backend == "v2":
+        if not args.ckpt:
+            raise SystemExit("--ckpt é obrigatório para --backend v2.")
+        return KhaosV2Backend(
+            args.ckpt,
+            model_id=args.model_id,
+            tokenizer_path=args.tokenizer_path,
+            count_table_path=args.count_table,
+            count_mode=args.count_mode,
+            device=args.device,
+            batch_size=args.batch_size,
+        )
     if args.backend == "openai":
         if not args.base_url or not args.model_name:
             raise SystemExit("--base-url e --model-name são obrigatórios para --backend openai.")
@@ -149,7 +166,7 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Gera tabela Markdown comparando um ou mais relatórios JSON e encerra.",
     )
-    ap.add_argument("--backend", choices=("hf", "lab", "openai"), default="hf")
+    ap.add_argument("--backend", choices=("hf", "lab", "v2", "openai"), default="hf")
     ap.add_argument("--model-id", default=None, help="Nome amigável do modelo no relatório JSON.")
 
     # HF

@@ -1,6 +1,11 @@
 """Suíte unificada de avaliação (4 degraus) agnóstica de arquitetura e runtime."""
 
-from khaos_core.eval.backends import HFBackend, LabCheckpointBackend, OpenAIBackend
+from khaos_core.eval.backends import (
+    HFBackend,
+    KhaosV2Backend,
+    LabCheckpointBackend,
+    OpenAIBackend,
+)
 from khaos_core.eval.protocol import (
     GenerateConfig,
     LogprobRequest,
@@ -14,6 +19,7 @@ __all__ = [
     "ALL_TASKS",
     "GenerateConfig",
     "HFBackend",
+    "KhaosV2Backend",
     "LabCheckpointBackend",
     "LogprobRequest",
     "LogprobResult",

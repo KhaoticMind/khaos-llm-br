@@ -649,3 +649,227 @@ class OpenAIBackend(ModelBackend):
             "base_url": self.base_url,
             "model_name": self.model_name,
         }
+
+
+# ==============================================================================
+# 4. Backend nativo `Khaos-v2` (`KhaosV2ForCausalLM` + `StaticKVCache` + `COUNT`)
+# ==============================================================================
+
+
+class KhaosV2Backend(ModelBackend):
+    """Avalia checkpoints `.pt` oficiais da `Khaos-v2` (`pilot_60m`, `150m`, `350m`)."""
+
+    backend_name = "v2"
+    supports_logprobs = True
+
+    def __init__(
+        self,
+        ckpt_path: str | Path,
+        *,
+        model_id: str | None = None,
+        tokenizer_path: str | Path = "outputs/tokenizers/khaos_v2_32k/tokenizer.json",
+        count_table_path: str | Path | None = "outputs/count_tables/v2/full.npz",
+        count_mode: str = "on",
+        device: str = "cpu",
+        batch_size: int = 8,
+    ) -> None:
+        from khaos_core.memory import CountTable, pack_to_device
+        from khaos_v2.model import KhaosV2Config, KhaosV2ForCausalLM
+
+        self.ckpt_path = Path(ckpt_path)
+        self.device = device
+        self.batch_size = batch_size
+        self.count_mode = "shuffled" if count_mode == "shuffle" else count_mode
+        self._pack_to_device = pack_to_device
+        self._top_j = 2
+        self._backoff_alpha = 0.4
+
+        ckpt = torch.load(self.ckpt_path, map_location="cpu", weights_only=False)
+        self.ckpt_step = int(ckpt.get("step", 0))
+        self.ckpt_tokens_seen = int(ckpt.get("tokens_seen", 0))
+        self.ckpt_best_val_loss = float(ckpt.get("best_val_loss", float("nan")))
+
+        model_cfg = KhaosV2Config.from_dict(ckpt["model_config"])
+        model = KhaosV2ForCausalLM(model_cfg)
+        model.load_state_dict(ckpt["model_state_dict"], strict=True)
+        use_cuda = device.startswith("cuda") and torch.cuda.is_available()
+        self._amp_ctx = (
+            torch.amp.autocast("cuda", dtype=torch.bfloat16) if use_cuda else nullcontext()
+        )
+        self.model = model.to(device).eval()
+        self.max_seq_len = int(model_cfg.max_position_embeddings)
+
+        self.tok = Tokenizer.from_file(str(tokenizer_path))
+        pad_id = self.tok.token_to_id("<|pad|>")
+        self.pad_id = 0 if pad_id is None else int(pad_id)
+        eos_id = self.tok.token_to_id("<|end_of_text|>")
+        self.eos_id = 1 if eos_id is None else int(eos_id)
+
+        self.table = None
+        if (
+            model_cfg.count_injection != "none"
+            and count_table_path is not None
+            and self.count_mode != "off"
+            and Path(count_table_path).exists()
+        ):
+            self.table = CountTable.load(Path(count_table_path))
+
+        profile = ckpt.get("train_config", {}).get("profile", "khaos_v2")
+        self.model_id = model_id or f"{profile}_step{self.ckpt_step}_{self.count_mode}"
+
+    def _encode(self, text: str) -> list[int]:
+        return self.tok.encode(text, add_special_tokens=False).ids
+
+    def _forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        cpack = None
+        if self.table is not None and self.count_mode != "off":
+            xb_u16 = input_ids.detach().cpu().numpy().astype(np.uint16)
+            raw_p = self.table.lookup_batch(
+                xb_u16,
+                top_j=self._top_j,
+                backoff_alpha=self._backoff_alpha,
+                normalize_conf=True,
+            )
+            cpack = self._pack_to_device(raw_p, self.device, mode=self.count_mode)
+        logits, _ = self.model(input_ids, count_pack=cpack)
+        return logits
+
+    def score_logprobs(self, requests: list[LogprobRequest]) -> list[LogprobResult]:
+        seqs: list[list[int]] = []
+        starts: list[int] = []
+        blens: list[int] = []
+        for req in requests:
+            ids, st = _align_ctx_cont_ids(
+                self._encode, req.context, req.continuation, self.max_seq_len
+            )
+            seqs.append(ids)
+            starts.append(st)
+            blens.append(len(req.continuation.encode("utf-8")))
+        return _score_batched_torch(
+            self._forward,
+            seqs,
+            starts,
+            blens,
+            self.pad_id,
+            self.batch_size,
+            self.device,
+            self._amp_ctx,
+        )
+
+    def score_texts_nll(self, texts: list[str]) -> tuple[float, int]:
+        seqs: list[list[int]] = []
+        starts: list[int] = []
+        blens: list[int] = []
+        for t in texts:
+            ids = self._encode(t)[: self.max_seq_len]
+            if len(ids) < 2:
+                continue
+            decoded = self.tok.decode(ids, skip_special_tokens=True)
+            seqs.append(ids)
+            starts.append(1)
+            blens.append(len(decoded.encode("utf-8")))
+        res = _score_batched_torch(
+            self._forward,
+            seqs,
+            starts,
+            blens,
+            self.pad_id,
+            self.batch_size,
+            self.device,
+            self._amp_ctx,
+        )
+        return float(-sum(r.sum_logprob for r in res)), int(sum(r.byte_len for r in res))
+
+    @torch.no_grad()
+    def generate(self, prompt: str, config: GenerateConfig) -> str:
+        text_in = prompt
+        if config.use_chat_format:
+            text_in = (
+                "<|system|>\nVocê é um assistente útil e objetivo.<|end|>\n"
+                f"<|user|>\n{prompt}<|end|>\n<|assistant|>\n"
+            )
+        ids = self._encode(text_in)
+        max_ctx = max(16, self.max_seq_len - config.max_new_tokens)
+        ids = ids[-max_ctx:]
+        if not ids:
+            return ""
+
+        use_cuda = self.device.startswith("cuda") and torch.cuda.is_available()
+        cache_dtype = torch.bfloat16 if use_cuda else torch.float32
+        cache = self.model.create_kv_cache(
+            batch_size=1,
+            max_seq_len=min(self.max_seq_len, len(ids) + config.max_new_tokens + 1),
+            dtype=cache_dtype,
+            device=self.device,
+        )
+
+        ctx_list = list(ids)
+        x_pre = torch.tensor([ctx_list], dtype=torch.long, device=self.device)
+        pre_pack = None
+        if self.table is not None and self.count_mode != "off":
+            raw_pre = self.table.lookup_batch(
+                np.array([ctx_list], dtype=np.uint16),
+                top_j=self._top_j,
+                backoff_alpha=self._backoff_alpha,
+                normalize_conf=True,
+            )
+            pre_pack = self._pack_to_device(raw_pre, self.device, mode=self.count_mode)
+        with self._amp_ctx:
+            logits, _ = self.model(x_pre, count_pack=pre_pack, kv_cache=cache, start_pos=0)
+        cache.advance(len(ctx_list))
+
+        generated: list[int] = []
+        end_turn_id = self.tok.token_to_id("<|end|>")
+        for _ in range(config.max_new_tokens):
+            next_logits = logits[:, -1, :].float()
+            if config.temperature <= 1e-5:
+                nxt = int(torch.argmax(next_logits, dim=-1).item())
+            else:
+                next_logits = next_logits / config.temperature
+                if config.top_k > 0:
+                    v, _ = torch.topk(next_logits, min(config.top_k, next_logits.size(-1)))
+                    next_logits[next_logits < v[:, [-1]]] = -float("inf")
+                probs = torch.softmax(next_logits, dim=-1)
+                nxt = int(torch.multinomial(probs, num_samples=1).item())
+
+            if nxt == self.eos_id or (config.use_chat_format and nxt == end_turn_id):
+                break
+            generated.append(nxt)
+            ctx_list.append(nxt)
+            if config.stop:
+                cur_txt = self.tok.decode(generated, skip_special_tokens=True)
+                if any(s and s in cur_txt for s in config.stop):
+                    return _truncate_stops(cur_txt, config.stop)
+            if cache.seq_len >= cache.max_seq_len:
+                break
+
+            x_step = torch.tensor([[nxt]], dtype=torch.long, device=self.device)
+            step_pack = None
+            if self.table is not None and self.count_mode != "off":
+                raw_step = self.table.lookup_last(
+                    np.array(ctx_list, dtype=np.uint16),
+                    top_j=self._top_j,
+                    backoff_alpha=self._backoff_alpha,
+                    normalize_conf=True,
+                )
+                step_pack = self._pack_to_device(raw_step, self.device, mode=self.count_mode)
+            with self._amp_ctx:
+                logits, _ = self.model(
+                    x_step, count_pack=step_pack, kv_cache=cache, start_pos=cache.seq_len
+                )
+            cache.advance(1)
+
+        out = self.tok.decode(generated, skip_special_tokens=True)
+        return _truncate_stops(out, config.stop)
+
+    def metadata(self) -> dict[str, object]:
+        return {
+            **super().metadata(),
+            "ckpt_path": str(self.ckpt_path),
+            "step": self.ckpt_step,
+            "tokens_seen": self.ckpt_tokens_seen,
+            "best_val_loss": self.ckpt_best_val_loss,
+            "count_mode": self.count_mode,
+            "has_count_table": self.table is not None,
+            "num_parameters": self.model.num_parameters(),
+        }
