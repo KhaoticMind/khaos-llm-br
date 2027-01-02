@@ -19,3 +19,5 @@ Para cada resposta `(prompt_ids, response_ids, old_logprobs, advantage)` de `sco
 3. **Penalidade KL não-negativa (Schulman `k3`) contra o checkpoint SFT congelado (`kl_beta = 0.04`):**
    $$\text{KL}_{k3} = \exp(\log \pi_{\text{ref}} - \log \pi_{\text{novo}}) - (\log \pi_{\text{ref}} - \log \pi_{\text{novo}}) - 1$$
    Somada a um **freio automático (*early stop*)** que encerra a rodada se `clip_frac > 0.25` ou `kl_mean > 0.25`.
+4. **Determinismo de `COUNT` durante GRPO (`count_table_dropout = 0.0`):**
+   Durante o pré-treino e o SFT usamos `count_table_dropout = 0.15`, mas no GRPO a política de referência (`ref_model.eval()`) e os `old_logprobs` rodam em modo determinístico (`COUNT` 100% ligado). Por isso, `grpo_train_v2` desliga `count_table_dropout` na instância `policy` durante o loop RL — evitando picos artificiais de `KL` e gradiente causados por quedas aleatórias de `COUNT` apenas na política (bug diagnosticado empiricamente no experimento de 47 prompts).

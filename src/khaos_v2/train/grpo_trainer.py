@@ -12,6 +12,7 @@ Fases A e B, usando as três travas matemáticas do PPO/GRPO:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 from contextlib import nullcontext
@@ -173,7 +174,11 @@ def grpo_train_v2(
 
     pol_ckpt = torch.load(cfg.policy_checkpoint, map_location="cpu", weights_only=False)
     model_cfg = KhaosV2Config.from_dict(pol_ckpt["model_config"])
-    policy = KhaosV2ForCausalLM(model_cfg)
+    # Em GRPO/PPO, desligamos `count_table_dropout` na política para que `new_lps`,
+    # `old_logprobs` e `ref_lps` avaliem exatamente o mesmo grafo determinístico (evita
+    # picos artificiais de KL/gradiente quando COUNT cai aleatoriamente só na política).
+    pol_model_cfg = dataclasses.replace(model_cfg, count_table_dropout=0.0)
+    policy = KhaosV2ForCausalLM(pol_model_cfg)
     policy.load_state_dict(pol_ckpt["model_state_dict"], strict=True)
     policy = policy.to(eff_device)
 

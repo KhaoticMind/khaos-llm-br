@@ -120,7 +120,13 @@ def _run_step(cmd: list[str], label: str) -> None:
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="Orquestrador completo do ciclo GRPO Offline v2.")
     ap.add_argument("--sft-checkpoint", type=Path, required=True)
-    ap.add_argument("--from-synth", type=Path, required=True)
+    ap.add_argument("--prompts", type=Path, default=None, help="Arquivo prompts.jsonl inédito.")
+    ap.add_argument(
+        "--from-synth",
+        type=Path,
+        default=None,
+        help="Alternativa: extrai prompts de um .jsonl sintético.",
+    )
     ap.add_argument("--output-dir", type=Path, default=ROOT / "outputs/grpo/pilot_60m_cycle")
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--max-prompts", type=int, default=12)
@@ -151,6 +157,8 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.prompts is None and args.from_synth is None:
+        raise ValueError("Informe `--prompts` ou `--from-synth`.")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     ref_ckpt = args.sft_checkpoint
     cur_policy = args.sft_checkpoint
@@ -175,23 +183,29 @@ def main() -> None:
             str(ROOT / "scripts/v2/grpo_rollout.py"),
             "--checkpoint",
             str(cur_policy),
-            "--from-synth",
-            str(args.from_synth),
-            "--max-prompts",
-            str(args.max_prompts),
-            "--group-size",
-            str(args.group_size),
-            "--max-new-tokens",
-            str(args.max_new_tokens),
-            "--temperature",
-            str(args.temperature),
-            "--seed",
-            str(round_seed),
-            "--device",
-            args.device,
-            "--output",
-            str(rollouts_path),
         ]
+        if args.prompts is not None:
+            cmd_a.extend(["--prompts", str(args.prompts)])
+        else:
+            cmd_a.extend(["--from-synth", str(args.from_synth)])
+        cmd_a.extend(
+            [
+                "--max-prompts",
+                str(args.max_prompts),
+                "--group-size",
+                str(args.group_size),
+                "--max-new-tokens",
+                str(args.max_new_tokens),
+                "--temperature",
+                str(args.temperature),
+                "--seed",
+                str(round_seed),
+                "--device",
+                args.device,
+                "--output",
+                str(rollouts_path),
+            ]
+        )
         if args.no_count:
             cmd_a.append("--no-count")
         _run_step(cmd_a, f"Rodada {r} / Fase A (Rollout Khaos-v2)")

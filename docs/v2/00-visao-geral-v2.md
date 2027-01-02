@@ -57,5 +57,6 @@ Este diretório guarda a documentação técnica e didática da geração **Khao
 | 12h | [`12h-grpo-trainer-v2.md`](12h-grpo-trainer-v2.md) | `src/khaos_v2/train/grpo_trainer.py` | ✅ Concluído |
 | 12i | [`12i-script-grpo-train.md`](12i-script-grpo-train.md) | `scripts/v2/grpo_train.py` | ✅ Concluído |
 | 12j | [`12j-script-grpo-cycle.md`](12j-script-grpo-cycle.md) | `scripts/v2/run_grpo_cycle.py` | ✅ Concluído |
+| 12k | [`12k-gerador-prompts-grpo.md`](12k-gerador-prompts-grpo.md) | `scripts/v2/generate_grpo_prompts.py` | ✅ Concluído |
 
 *(Nota: os `__init__.py` de re-exportação e os `6` módulos da suíte universal de avaliação em `src/khaos_core/eval/{protocol,backends,tasks_pt,tasks_code,tasks_format,runner}.py` — documentados em conjunto em [`../eval-suite.md`](../eval-suite.md) porque servem tanto à `v1` quanto à `v2` — ficam fora da numeração individual `1..N` de `docs/v2/`. Ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*

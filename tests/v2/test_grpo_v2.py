@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ def _load_script(rel: str, name: str):
     spec = importlib.util.spec_from_file_location(name, ROOT / rel)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -198,3 +200,24 @@ def test_grpo_end_to_end_phases_a_b_c_cpu(tmp_path: Path) -> None:
     loaded = torch.load(out_dir / "best.pt", map_location="cpu", weights_only=False)
     m2 = KhaosV2ForCausalLM(KhaosV2Config.from_dict(loaded["model_config"]))
     m2.load_state_dict(loaded["model_state_dict"], strict=True)
+
+
+def test_grpo_prompt_blueprint_50() -> None:
+    gp = _load_script("scripts/v2/generate_grpo_prompts.py", "generate_grpo_prompts")
+    specs = gp.build_default_50_blueprint()
+    assert len(specs) == 50
+    assert len({s.slot_id for s in specs}) == 50
+    assert len({s.area for s in specs}) == 50
+    assert {s.difficulty for s in specs} == {"facil", "medio", "dificil"}
+    assert {s.track for s in specs} == {
+        "python_rlvr",
+        "json_extract",
+        "rag_pos",
+        "rag_neg",
+        "constraints",
+    }
+    assert gp._extract_tag("<CODE>\n```python\ndef f(x): return x\n```\n</CODE>", "CODE") == (
+        "def f(x): return x"
+    )
+    assert gp._has_cjk("olá mundo") is False
+    assert gp._has_cjk("olá 世界") is True

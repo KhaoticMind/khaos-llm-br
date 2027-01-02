@@ -88,3 +88,4 @@ Para um modelo $M_t$ **superar a si mesmo** ($M_{t+1} > M_t$) usando GRPO, preci
 | **12h** | [`12h-grpo-trainer-v2.md`](12h-grpo-trainer-v2.md) | `src/khaos_v2/train/grpo_trainer.py` | Fase C (núcleo): `ratio + PPO clip + KL k3` (Schulman) contra política SFT congelada + *early-stop* |
 | **12i** | [`12i-script-grpo-train.md`](12i-script-grpo-train.md) | `scripts/v2/grpo_train.py` | Fase C (CLI): execução isolada de 1 rodada GRPO sobre `scored.jsonl` |
 | **12j** | [`12j-script-grpo-cycle.md`](12j-script-grpo-cycle.md) | `scripts/v2/run_grpo_cycle.py` | Orquestrador automático multi-rodada (sobe e encerra `Muse-Glimmer` entre Fase A e Fase C) |
+| **12k** | [`12k-gerador-prompts-grpo.md`](12k-gerador-prompts-grpo.md) | `scripts/v2/generate_grpo_prompts.py` | Gerador de prompts inéditos (`Qwen4`) por área e dificuldade (`fácil/médio/difícil`) com validação RLVR |
