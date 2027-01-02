@@ -57,3 +57,24 @@ Executado na **RTX 5060 Ti** (`outputs/sft/pilot_60m_gv/`, `bf16 + COUNT=ON`, `5
 
 Relatórios brutos: `outputs/eval/pilot_60m_sft/pilot60m_sft_gv_{on,off}_full_chat.json`.
 
+---
+
+## 3. Resultados Reais (Estágio 12.2 — Evolução `SFT Misto A` → `SFT Misto v2.1`)
+
+Aplicando as melhorias descobertas na auditoria do Lote A (**`52` fraseamentos distintos** por trilha, `60%` JSONs completos / `40%` com `null`, nova trilha **`python_spec`** com assinatura + exemplo, nova trilha **`constraints`** e `50/50` direto vs. `<|think|>` curto — `2.484` conversas `Qwen4` + `54` `Muse 1.5`), treinamos `outputs/sft/pilot_60m_v2_synthB` (`6k` GV + `2×` sintético v2.1 = `10.850` treino / `170` val estratificado, `2` épocas, **`3m 59s`** na RTX 5060 Ti, `val_sft_on: 2,5714 → 2,0421`):
+
+| Modelo (`pilot_60m`) | CALAME EM% ↑ | CALAME PPL ↓ | SciELO BPB ↓ | Python BPB ↓ | HellaSwag PMI% ↑ | ARC-PT PMI% ↑ | ASSIN2 PMI% ↑ | MBPP `syntax` / `pass@1` | Format PT% | JSON Válido / Exato | RAG% |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | :---: | ---: |
+| **Base** (`COUNT=ON`) | `43,64` | `17,98` | `0,9222` | `1,0256` | `29,20` | `25,38` | `50,00` | `88% / 8,0%` *(base)* | `3,33` | `0% / 0%` | `0,0` |
+| **SFT GV** (`60k`, `ON`, chat) | `43,55` | `17,34` | `1,0073` | `1,0991` | **`31,80`** | `25,73` | `53,15` | `0% / 0,0%` | `30,00` | `0% / 0%` | **`80,0`** |
+| **SFT Misto A** (`1` tpl, `ON`, chat) | `43,26` | **`17,26`** | `0,9753` | `1,0709` | `30,20` | **`26,32`** | `52,98` | `0% / 0,0%` | `26,67` | `0% / 0%` | `70,0` |
+| **SFT Misto v2.1** (`52` tpl, `ON`, chat) | `43,11` | `17,88` | **`0,9671`** | `1,0879` | `30,80` | `25,81` | `54,86` | `86% / 2,0%` *(1/50)* | `43,33` | `80% / 50%` | `70,0` |
+| **SFT Misto v2.1** (`52` tpl, `OFF`, chat) | `41,18` | `19,91` | `0,9917` | `1,1124` | `29,20` | `25,73` | **`60,54`** | **`90% / 4,0%`** *(2/50)* | **`50,00`** | **`100% / 60%`** | **`80,0`** |
+
+### Principais Achados Científicos
+
+1. **Validação direta da diversidade de fraseamento (`52` templates):** `JSON válido` saltou de **`0% → 80%` (`ON`) / `100%` (`OFF`)**, `JSON exato` de **`0% → 50%` (`ON`) / `60%` (`OFF`)**, e `Format PT` geral subiu para **`43,3%–50,0%`** (`overall_format_pct = 70%–80%`).
+2. **Recuperação do modo código em chat (`python_spec`):** `MBPP syntax_valid` saltou de **`0% → 86%–90%`** e `pass@1` voltou a pontuar em modo chat (`2%–4%`), habilitando contraste real para o **GRPO Offline** (Estágio 12.3).
+3. **Efeito do cartucho `COUNT` em geração rígida (`ON` vs. `OFF`):** `COUNT=ON` segue claramente superior nos Degraus 1 e 2 (`CALAME PPL 17,88 vs. 19,91`, `SciELO -0,025`, `Python BPB -0,025`, `HellaSwag +1,6 pp`), mas na geração estrita de `JSON`/`MBPP` em chat o cartucho de pré-treino introduz leve viés de prosa (`OFF` superou `ON` em `JSON` e `MBPP`) — algo que o **GRPO Offline com `COUNT=ON`** pode ensinar o *gate* `α` a calibrar!
+
+

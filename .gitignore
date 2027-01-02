@@ -23,6 +23,7 @@ data/raw/
 data/processed/
 data/curated/
 data/shards/
+data/sft/
 *.jsonl
 *.parquet
 *.arrow

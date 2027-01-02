@@ -51,6 +51,11 @@ Este diretório guarda a documentação técnica e didática da geração **Khao
 | 12b | [`12b-sft-dataset-v2.md`](12b-sft-dataset-v2.md) | `src/khaos_core/sft/dataset.py` | ✅ Concluído |
 | 12c | [`12c-sft-trainer-v2.md`](12c-sft-trainer-v2.md) | `src/khaos_v2/train/sft_trainer.py` | ✅ Concluído |
 | 12d | [`12d-script-sft-v2.md`](12d-script-sft-v2.md) | `scripts/v2/sft.py` | ✅ Concluído (`pilot_60m_gv`) |
-| 12e | [`12e-sintetico-verificado.md`](12e-sintetico-verificado.md) | `scripts/v2/generate_sft_synth.py` | ✅ Concluído |
+| 12e | [`12e-sintetico-verificado.md`](12e-sintetico-verificado.md) | `scripts/v2/generate_sft_synth.py` | ✅ Concluído (`104` Py / `52` JSON) |
+| 12f | [`12f-grpo-rollout.md`](12f-grpo-rollout.md) | `scripts/v2/grpo_rollout.py` | ✅ Concluído |
+| 12g | [`12g-grpo-score.md`](12g-grpo-score.md) | `scripts/v2/grpo_score.py` | ✅ Concluído |
+| 12h | [`12h-grpo-trainer-v2.md`](12h-grpo-trainer-v2.md) | `src/khaos_v2/train/grpo_trainer.py` | ✅ Concluído |
+| 12i | [`12i-script-grpo-train.md`](12i-script-grpo-train.md) | `scripts/v2/grpo_train.py` | ✅ Concluído |
+| 12j | [`12j-script-grpo-cycle.md`](12j-script-grpo-cycle.md) | `scripts/v2/run_grpo_cycle.py` | ✅ Concluído |
 
 *(Nota: os `__init__.py` de re-exportação e os `6` módulos da suíte universal de avaliação em `src/khaos_core/eval/{protocol,backends,tasks_pt,tasks_code,tasks_format,runner}.py` — documentados em conjunto em [`../eval-suite.md`](../eval-suite.md) porque servem tanto à `v1` quanto à `v2` — ficam fora da numeração individual `1..N` de `docs/v2/`. Ver [`tests/v2/test_v2_scaffold.py`](../../tests/v2/test_v2_scaffold.py).)*

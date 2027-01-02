@@ -12,29 +12,33 @@ Constrói a fatia **sintética verificada** do SFT (Estágio 12.2) em formato `.
 
 ---
 
-## 2. As 3 Trilhas e suas Travas de Verificação
+## 2. As 5 Trilhas e suas Travas de Verificação (v2.1 — 52+ fraseamentos)
 
-| Trilha | O que gera | Verificação determinística obrigatória |
+| Trilha | Catálogo / Escopo | Verificação determinística obrigatória |
 | :--- | :--- | :--- |
-| **`python`** | Exercício PT-BR + `<\|think\|>` curto + função Python + **2º turno de refinamento/caso de borda** | Execução real em subprocesso Python isolado (`python -I`, `timeout=2s`) para os *asserts* do Turno 1 e do Turno 2 |
-| **`rag`** | Parágrafo real (`4–7` frases) da Wikipédia PT / GigaVerbo → **par positivo** + ***Sentence-Drop Hard Negative*** | Citação literal verificada em exatamente `1` frase `Fk`; ao remover `Fk`, só emite o negativo `"Não consta no texto fornecido."` se os termos-chave da resposta desaparecerem do restante do texto |
-| **`json`** | Texto PT-BR + schema de `3–5` chaves (com `1` campo `null`) + `<\|think\|>` curto | `json.loads()`, igualdade exata de chaves e checagem de que todos os valores string existem no texto fonte (anti-alucinação) |
+| **`python_multiturn`** | **`104` tópicos**, 2 turnos conversacionais (`budget=512`) | Subprocesso isolado (`python -I`, `2s`) para Turno 1 e Turno 2; bloqueia `print(`, helpers `test_*`/`levanta_*`, meta-leak no `<\|think\|>` e funções duplicadas |
+| **`python_spec`** | **`104` tópicos × `52` fraseamentos** (especificação direta com assinatura `def ...` + exemplo; `50%` direto / `50%` `<\|think\|>` curto) | Subprocesso isolado (`python -I`, `2s`), assinatura real + exemplo de `assert` validado |
+| **`rag`** | Parágrafos PT-BR limpos (Wikipédia PT) × **`52` fraseamentos** (`50%` direto / `50%` `<\|think\|>` curto) | Filtro anti-scraping/PT-PT; citação literal única em `Fk`; negativo *Sentence-Drop* garantido |
+| **`json`** | **`52` domínios × `52` fraseamentos** (`60%` completos / `40%` com `null`; `50%` direto / `50%` `<\|think\|>` curto) | `json.loads()`, chaves exatas e anti-alucinação literal contra o texto fonte |
+| **`constraints`** | **`10` famílias × `52` cenários** (listas numeradas/bullets exatos, 1 palavra, 1 número, CAIXA ALTA/minúsculas, limite de palavras, nº de frases, SQL/Bash 1 linha) | Validador programático específico por família em Python |
 
-Além das travas acima, todo exemplo aceito passa pela descontaminação **`13-gram`** contra os 7 benchmarks públicos (`BenchmarkDecontaminator`).
+Todas as trilhas passam ainda por **trava anti-CJK** e **descontaminação `13-gram`** contra os 7 benchmarks públicos (`BenchmarkDecontaminator`).
 
 ---
 
-## 3. Como Executar (com `Qwen4-35B-A3B` enxuto)
+## 3. Como Executar (com `Qwen4-35B-A3B` enxuto e `reasoning=low`)
 
 ```bash
-# 1) Subir o professor com contexto enxuto (8k) e 4 slots paralelos
-MAX_RUNNING=4 CONV_DISK_CACHE_MIB=0 ~/start-qwen4.sh synth --max-context 8192
+# 1) Subir o professor com contexto enxuto (8k), reasoning low e 4 slots paralelos
+MAX_RUNNING=4 CONV_DISK_CACHE_MIB=0 PREFILL=4096 \
+  ~/start-qwen4.sh synth --max-context 8192 --reasoning-effort low
 
-# 2) Gerar exemplos verificados (retomável incrementalmente se interrompido)
+# 2) Gerar exemplos verificados v2.1 (retomável incrementalmente)
 .venv/bin/python -u scripts/v2/generate_sft_synth.py \
   --base-url http://127.0.0.1:8080/v1 \
   --model Qwen4-35B-A3B \
-  --n-python 1000 --n-rag 800 --n-json 800 \
+  --n-python 250 --n-python-spec 250 --n-rag 600 --n-json 600 --n-constraints 400 \
   --workers 4 --reasoning-effort low \
-  --output data/sft/v2/synth_verified.jsonl
+  --python-reasoning-budget-tokens 512 --reasoning-budget-tokens 256 \
+  --output data/sft/v2/synth_v2.jsonl
 ```

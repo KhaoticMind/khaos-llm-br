@@ -70,6 +70,13 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Limite de exemplos por arquivo de entrada.",
     )
+    p.add_argument(
+        "--repeat-per-file",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Fator de oversampling por arquivo (aplicado APENAS ao split de treino).",
+    )
     p.add_argument("--max-examples", type=int, default=None)
     p.add_argument("--min-score", type=int, default=4)
     p.add_argument("--val-ratio", type=float, default=0.02)
@@ -127,17 +134,51 @@ def main() -> None:
         print(f"  Índice pronto: {n_sh:,} 13-gramas protegidos.", flush=True)
 
     print(f"Carregando exemplos SFT (max_seq_len={max_seq_len})...", flush=True)
-    examples, stats = load_sft_examples(
-        inputs,
-        tokenizer,
-        max_seq_len=max_seq_len,
-        min_instruct_score=args.min_score,
-        max_examples=args.max_examples,
-        max_per_file=max_per_file,
-        decontaminator=decontam,
-    )
-    print(f"  Stats SFT: {stats.to_dict()}", flush=True)
-    train_ex, val_ex = split_train_val(examples, val_ratio=args.val_ratio, seed=args.seed)
+    if args.repeat_per_file is not None:
+        if len(args.repeat_per_file) != len(inputs):
+            raise ValueError("--repeat-per-file deve ter o mesmo tamanho de --inputs.")
+        train_ex = []
+        val_ex = []
+        agg_stats: dict[str, object] = {"per_file": {}}
+        for idx_f, fpath in enumerate(inputs):
+            lim = [max_per_file[idx_f]] if max_per_file is not None else None
+            ex_f, st_f = load_sft_examples(
+                [fpath],
+                tokenizer,
+                max_seq_len=max_seq_len,
+                min_instruct_score=args.min_score,
+                max_per_file=lim,
+                decontaminator=decontam,
+            )
+            tr_f, va_f = split_train_val(ex_f, val_ratio=args.val_ratio, seed=args.seed + idx_f)
+            rep = max(1, int(args.repeat_per_file[idx_f]))
+            train_ex.extend(tr_f * rep)
+            val_ex.extend(va_f)
+            assert isinstance(agg_stats["per_file"], dict)
+            agg_stats["per_file"][str(fpath)] = {
+                **st_f.to_dict(),
+                "train_unique": len(tr_f),
+                "repeat": rep,
+                "val_unique": len(va_f),
+            }
+        stats_dict = agg_stats
+        print(
+            f"  Split estratificado sem vazamento: train={len(train_ex):,} | val={len(val_ex):,}",
+            flush=True,
+        )
+    else:
+        examples, stats = load_sft_examples(
+            inputs,
+            tokenizer,
+            max_seq_len=max_seq_len,
+            min_instruct_score=args.min_score,
+            max_examples=args.max_examples,
+            max_per_file=max_per_file,
+            decontaminator=decontam,
+        )
+        stats_dict = stats.to_dict()
+        print(f"  Stats SFT: {stats_dict}", flush=True)
+        train_ex, val_ex = split_train_val(examples, val_ratio=args.val_ratio, seed=args.seed)
 
     cfg = SFTV2Config(
         base_checkpoint=args.base_checkpoint,
@@ -155,7 +196,7 @@ def main() -> None:
         seed=args.seed,
         device=args.device,
     )
-    summary = sft_train_v2(train_ex, val_ex, cfg, tokenizer=tokenizer, data_stats=stats.to_dict())
+    summary = sft_train_v2(train_ex, val_ex, cfg, tokenizer=tokenizer, data_stats=stats_dict)
     print(
         f"=== SFT concluído em {summary['elapsed_s']}s | "
         f"best_val_loss={summary['best_val_loss']} ===",

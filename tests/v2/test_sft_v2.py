@@ -301,3 +301,33 @@ def test_synth_verifiers_python_rag_and_json() -> None:
         }
     )
     assert bad_rec is None and bad_st == "hallucinated_value"
+
+    # 4) Travas de auditoria (catálogos >=100/50, 50+ fraseamentos, constraints, anti-leak)
+    assert len(mod.PYTHON_TOPICS) >= 100
+    assert len(mod.JSON_DOMAINS) >= 50
+    assert len(mod.JSON_PROMPT_TEMPLATES) >= 50
+    assert len(mod.RAG_PROMPT_TEMPLATES) >= 50
+    assert len(mod.PYTHON_SPEC_TEMPLATES) >= 50
+    assert len(mod.CONSTRAINT_SPECS) >= 50
+    assert mod.has_think_meta_leak("Pedir algo simples e valido com asserts de teste.")
+    assert not mod.has_think_meta_leak("Vou decompor em NFD e remover as marcas combinantes.")
+    ok_p, reason_p = mod.verify_python_snippet(
+        "def f(x):\n    print(x)\n    return x",
+        "assert f(1) == 1",
+    )
+    assert not ok_p and reason_p == "code_has_print"
+    ok_h, reason_h = mod.verify_python_snippet(
+        "def f(x):\n    return x\ndef levanta_erro():\n    pass",
+        "assert f(1) == 1",
+    )
+    assert not ok_h and reason_h == "code_has_test_helper"
+    dirty_p = "ObjetivoAlertar para recolha http://spam.org " + "a " * 200
+    assert not mod.is_clean_pt_paragraph(dirty_p)
+
+    # 5) Verificador de restrições determinísticas
+    assert mod.verify_constraint_example("numbered_list", 3, "1. Um\n2. Dois\n3. Três")[0]
+    assert not mod.verify_constraint_example("numbered_list", 3, "1. Um\n2. Dois")[0]
+    assert mod.verify_constraint_example("one_word", 1, "Brasília")[0]
+    assert not mod.verify_constraint_example("one_word", 1, "A capital é Brasília")[0]
+    assert mod.verify_constraint_example("uppercase", 1, "AVISO DE MANUTENÇÃO")[0]
+    assert mod.verify_constraint_example("sql_oneliner", 1, "SELECT nome FROM clientes;")[0]
